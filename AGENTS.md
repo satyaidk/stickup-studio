@@ -1,0 +1,1 @@
+Read agent.md, docs/PROJECT_STATE.md and docs/HANDOFF.md before work. Check git status -sb. Next owns storage, Python processes pixels. Preserve originals and physical units. Run npm.cmd run check and npm.cmd run build from apps/web and python -m pytest services from root. Update both handoff documents with evidence before finishing.

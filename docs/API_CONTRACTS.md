@@ -1,0 +1,3 @@
+# Local v1
+POST /api/assets raw PNG/JPEG/WebP up to 10 MiB returns {id,w,h,alpha,bytes}. GET /api/assets?id=uuid returns normalized PNG. Originals immutable. POST /api/projects accepts {version:1,id:uuid,name,sheet:boolean,ppi,items:Item[]} and returns {id}. GET /api/projects lists [{id,name}], ?id=uuid returns document.
+Item = {id:uuid,asset:Asset,x,y,w,h,angle,crop:[left,top,right,bottom],border,color,smooth,remove,tolerance,strokes}. Positions are centers in mm relative to A4, w/h cropped art mm before rotation, crop fractions, border mm. Strokes are normalized points with erase/restore radius. POST /api/render accepts a project with mode preview, single or sheet and returns PNG. Errors JSON {error}. No arbitrary paths.

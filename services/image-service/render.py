@@ -1,4 +1,9 @@
 import sys
+import math
+from enhance import enhance
+import json
+from regions import regions, isolate, outlines, svg, vector_group, document
+from PIL import ImageColor
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps, ImageFilter
@@ -9,7 +14,9 @@ def cutout(item):
     w, h = image.size
     alpha = image.getchannel('A')
     mask = alpha.copy()
-    if item['remove']:
+    if item.get('region'):
+        mask = isolate(image, item['region'])
+    elif item['remove']:
         rgb = np.asarray(image)[:, :, :3]
         border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
         color = np.median(border, axis=0).astype(np.int16)
@@ -37,12 +44,12 @@ def sticker(item, scale):
     width, height = [max(1, round(item[k]*scale)) for k in ('w', 'h')]
     if (width + height + 4*pad)**2 > 80_000_000:
         raise ValueError('Sticker too large')
-    art = cutout(item).resize((width, height), Image.Resampling.LANCZOS)
+    art = enhance(cutout(item), item.get('enhance')).resize((width, height), Image.Resampling.LANCZOS)
     if pad:
         art = ImageOps.expand(art, pad)
         alpha = np.array(art.getchannel('A'))
         if alpha.max():
-            distance = cv2.distanceTransform((alpha == 0).astype('uint8'), cv2.DIST_L2, 5)
+            distance = cv2.distanceTransform((alpha < 64).astype('uint8'), cv2.DIST_L2, 5)
             ring = Image.fromarray((distance <= pad).astype('uint8') * 255)
             if item['smooth']:
                 ring = ring.filter(ImageFilter.GaussianBlur(.65))
@@ -57,6 +64,40 @@ def render(doc, mode):
     ppi = doc['ppi']
     scale = ppi / 25.4
     first = doc['items'][0]
+    if mode == 'compare':
+        source = cutout(first)
+        processed = enhance(source, first.get('enhance'))
+        factor = 1100/max(source.size)
+        size = tuple(max(1, round(n*factor)) for n in source.size)
+        pair = Image.new('RGBA', (size[0]*2, size[1]))
+        for n, image in enumerate((source, processed)):
+            pair.paste(image.resize(size, Image.Resampling.LANCZOS), (size[0]*n, 0))
+        pair.save(sys.stdout.buffer, 'PNG', compress_level=2)
+        return
+    if mode in ('hd', 'fourK'):
+        target = 1920 if mode == 'hd' else 3840
+        angle = math.radians(first['angle'])
+        c, s = abs(math.cos(angle)), abs(math.sin(angle))
+        w, h = (first[k]+2*first['border'] for k in ('w', 'h'))
+        longest = max(w*c+h*s, w*s+h*c)
+        scale = target/longest
+        ppi = scale*25.4
+    if mode == 'detect':
+        with Image.open(first['asset']['id'] + '.png') as source:
+            mapping = regions(source)
+            paths = [[cv2.approxPolyDP(c, .6, True)[:, 0].tolist() for c in parts]
+                     for parts in mapping.values()]
+            print(json.dumps({'boxes': list(mapping), 'paths': paths}))
+        return
+    if mode == 'sheetCut':
+        groups = []
+        for item in doc['items']:
+            art = sticker(item, scale)
+            groups.append(vector_group(art, scale, item.get('cut', {}).get('color', '#ff0088'),
+                                       round(item['x']*scale-art.width/2),
+                                       round(item['y']*scale-art.height/2)))
+        print(document(210*scale, 297*scale, scale, groups))
+        return
     if mode == 'sheet':
         result = Image.new('RGBA', (round(210*scale), round(297*scale)))
         for item in doc['items']:
@@ -67,4 +108,18 @@ def render(doc, mode):
         if mode == 'preview':
             scale = 850 / (max(first['w'], first['h'])+2*first['border'])
         result = sticker(first, scale)
+    if mode in ('hd', 'fourK') and max(result.size) != target:
+        # Account for integer padding and rotation rounding.
+        ratio = target/max(result.size)
+        result = result.resize(tuple(max(1, round(v*ratio)) for v in result.size),
+                               Image.Resampling.LANCZOS)
+    cut = first.get('cut', {})
+    color = cut.get('color', '#ff0088')
+    if mode == 'cutline':
+        print(svg(result, scale, color))
+        return
+    if mode == 'preview' and cut.get('visible'):
+        pixels = np.array(result)
+        cv2.drawContours(pixels, outlines(result), -1, ImageColor.getrgb(color)+(255,), 5, cv2.LINE_AA)
+        result = Image.fromarray(pixels)
     result.save(sys.stdout.buffer, 'PNG', dpi=(ppi, ppi))

@@ -53,8 +53,11 @@ export async function POST(req:Request){
  return Response.json({id:doc.id})
  }
  if(action==='render'&&doc.items.length){
- const mode=z.enum(['single','sheet','preview']).parse(raw.mode)
- return png(processImage(mode,JSON.stringify(doc)))
+ const mode=z.enum(['single','hd','fourK','compare','sheet','preview','detect','cutline','sheetCut']).parse(raw.mode)
+ const result=processImage(mode,JSON.stringify(doc))
+ if(mode==='detect')return Response.json(JSON.parse(result.toString()))
+ if(mode==='cutline'||mode==='sheetCut')return new Response(result.toString(),{headers:{'Content-Type':'image/svg+xml','Content-Disposition':'attachment; filename="cutline.svg"'}})
+ return png(result)
  }
  }catch{return error('Check project values, source files and output dimensions (40 MP maximum).')}
  return error('Unknown action')

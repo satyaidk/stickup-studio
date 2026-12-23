@@ -22,6 +22,7 @@ test('local route integration with SQLite and Python',async()=>{
  const data=Buffer.isBuffer(body)?body:Buffer.from(JSON.stringify(body||{}))
  const res=await (body?POST:GET)(new Request('http://localhost/api/'+path,body?{method:'POST',headers:{'Content-Length':String(data.length)},body:data}:{}))
  if(!res.ok)throw Error(await res.text())
+ if(res.headers.get('Content-Type').includes('svg'))return res.text()
  return res.headers.get('Content-Type').includes('png')?Buffer.from(await res.arrayBuffer()):res.json()
  }
  const py=(code,input)=>execFileSync(process.env.STUDIO_PYTHON||'python',['-c',code],{input})
@@ -32,8 +33,31 @@ test('local route integration with SQLite and Python',async()=>{
  assert.deepEqual(readFileSync(temp+'/data/'+a.id+'.original'),png)
  const i={...createItem(a),remove:true,w:50,h:50}
  const doc={version:1,id:crypto.randomUUID(),name:'test',ppi:300,sheet:true,items:[i]}
+ const {boxes,paths}=await api('render',{...doc,mode:'detect'})
+ assert.equal(boxes.length,1)
+ assert.ok(paths[0][0].length>3)
+ const cut={...i,remove:false,region:boxes[0],cut:{visible:true,color:'#aa0088'}}
+ const proof=await api('render',{...doc,mode:'cutline',items:[cut]})
+ assert.match(proof,/stroke="#aa0088"/)
+ const sheetCut=await api('render',{...doc,mode:'sheetCut',items:[cut,{...cut,id:crypto.randomUUID(),x:40}]})
+ assert.match(sheetCut,/width="210.0000mm"/)
+ assert.equal(sheetCut.match(/<path/g).length,2)
+ const art=await api('render',{...doc,mode:'single',items:[cut]})
+ const plain=await api('render',{...doc,mode:'single',items:[{...cut,cut:undefined}]})
+ assert.deepEqual(art,plain)
+ const enhanced={...i,enhance:{noise:45,sharp:50},w:50,h:25}
+ const comparison=await api('render',{...doc,mode:'compare',items:[enhanced]})
+ assert.equal(comparison.readUInt32BE(16),2200)
+ for(const [mode,target] of [['hd',1920],['fourK',3840]]){
+ const output=await api('render',{...doc,mode,items:[enhanced]})
+ assert.equal(output.readUInt32BE(16),target)
+ assert.equal(output.readUInt32BE(20),target/2)
+ py("from PIL import Image;import sys;i=Image.open(sys.stdin.buffer);assert abs(i.width/i.info['dpi'][0]*25.4-50)<.01 and i.getpixel((0,0))[3]==0",output)
+ }
+ doc.items=[enhanced]
  await api('projects',doc)
  assert.deepEqual(await api('projects?id='+doc.id),doc)
+ doc.items=[i]
  for(const [mode,w,h] of [['single',591,591],['sheet',2480,3508],['preview',850,850]]){
  const out=await api('render',{...doc,mode})
  assert.equal(out.readUInt32BE(16),w)

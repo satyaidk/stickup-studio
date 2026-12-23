@@ -1,10 +1,11 @@
-import { Crop, Blend, ScanLine, Scissors, Link2, Sparkles } from 'lucide-react';
+import { Scaling, Crop, Blend, ScanLine, Scissors, Link2, Sparkles } from 'lucide-react';
 import { Field } from './Field';
 import { useEditor } from '../editor';
 
 export function SelectPanel() {
   const {
     selectedItem,
+    open,
     choose,
     unit,
     setUnits,
@@ -13,6 +14,7 @@ export function SelectPanel() {
   } = useEditor();
   if (!selectedItem) return null;
   return <article>
+    <button className="wide" onClick={()=>open('Custom size')}><Scaling/>Custom sticker size</button>
     <button className="primary" onClick={() => choose('Extract')}>
       <Scissors />Extract from sheet</button>
     <button className="wide" onClick={() => choose('Enhance')}>

@@ -45,7 +45,10 @@ test('local route integration with SQLite and Python',async()=>{
  const art=await api('render',{...doc,mode:'single',items:[cut]})
  const plain=await api('render',{...doc,mode:'single',items:[{...cut,cut:undefined}]})
  assert.deepEqual(art,plain)
- const enhanced={...i,enhance:{noise:45,sharp:50},w:50,h:25}
+ const enhanced={...i,enhance:{noise:45,sharp:50,graphics:true,radius:1.1,deblur:65},w:50,h:25}
+ const previews=await api('render',{...doc,mode:'previews',items:[enhanced,{...enhanced,outline:{width:1,color:'#110088'}}]})
+ assert.equal(previews.length,2)
+ assert.notEqual(previews[0],previews[1])
  const comparison=await api('render',{...doc,mode:'compare',items:[enhanced]})
  assert.equal(comparison.readUInt32BE(16),2200)
  for(const [mode,target] of [['hd',1920],['fourK',3840]]){

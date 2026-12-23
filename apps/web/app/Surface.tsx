@@ -3,15 +3,18 @@ import { rotation, resize } from './geometry'
 import { useEffect, useState, useRef } from 'react';
 import { fits } from './packing';
 import type { Item, Project } from './model';
-import { request, shapes } from './apiClient';
+import {preview as fetchPreview} from './previews'
+import { shapes } from './apiClient';
 type Tool = 'Move' | 'Erase' | 'Restore';
 
 export default function Surface({
   doc,
   i,
   scale,
+  marked,
   selected,
   select,
+  actions,
   update,
   tool,
   radius,
@@ -21,8 +24,10 @@ export default function Surface({
   doc: Project;
   i: Item;
   scale: number;
+  marked: boolean;
   selected: boolean;
-  select: () => void;
+  select: (additive?:boolean) => void;
+  actions: (expanded:boolean,x:number,y:number)=>void;
   update: (v: Item) => void;
   tool: Tool;
   radius: number;
@@ -50,8 +55,8 @@ export default function Surface({
   const [l, t, right, bottom] = i.crop;
   const shape = i.region && shapes.get(i.asset.id + ':' + i.region);
   const exact = shape && i.region && Math.abs(l * i.asset.w - i.region[0]) < .01 && Math.abs(t * i.asset.h - i.region[1]) < .01 && Math.abs((1 - l - right) * i.asset.w - i.region[2]) < .01 && Math.abs((1 - t - bottom) * i.asset.h - i.region[3]) < .01;
-  const fast = exact && !i.enhance && !i.strokes.length && !i.border && !i.cut?.visible;
-  const edited = !fast && (!!i.enhance || !!i.region || !!i.cut?.visible || i.remove || i.border || i.strokes.length || i.crop.some(Boolean));
+  const fast = exact && !i.enhance && !i.strokes.length && !i.border && !i.outline?.width && !i.cut?.visible;
+  const edited = !fast && (!!i.enhance || !!i.region || !!i.cut?.visible || i.remove || i.border || i.outline?.width || i.strokes.length || i.crop.some(Boolean));
   const data = JSON.stringify({
     ...doc,
     items: [{
@@ -72,7 +77,7 @@ export default function Surface({
       url = '';
     const timer = setTimeout(async () => {
       try {
-        const blob = await (await request('render', JSON.parse(latest.current))).blob();
+        const blob = await fetchPreview(JSON.parse(latest.current));
         if (!stale) {
           url = URL.createObjectURL(blob);
           show(url);
@@ -89,8 +94,8 @@ export default function Surface({
   }, [key, edited, fail]);
   const a = draft || i,
     brush = tool !== 'Move' && selected;
-  const width = (a.w + 2 * a.border) * scale,
-    height = (a.h + 2 * a.border) * scale;
+  const width = (a.w + 2 * (a.border + (a.outline?.width ?? 0))) * scale,
+    height = (a.h + 2 * (a.border + (a.outline?.width ?? 0))) * scale;
   function paint(e: React.PointerEvent, first: boolean) {
     const bounds = e.currentTarget.getBoundingClientRect(),
       dx = e.clientX - bounds.left - bounds.width / 2,
@@ -111,17 +116,31 @@ export default function Surface({
       }]
     });
   }
-  return <div role="button" tabIndex={0} aria-label={'Select sticker ' + id.slice(0, 4)} className={'object ' + (selected ? 'selected ' : '') + (draft && doc.sheet && !fits(draft, doc.items, doc.gap ?? 3) ? 'blocked' : '')} style={{
+  return <div role="button" tabIndex={0} aria-label={'Select sticker ' + id.slice(0, 4)} className={'object ' + (selected ? 'selected ' : marked ? 'marked ' : '') + (draft && doc.sheet && !fits(draft, doc.items, doc.gap ?? 3) ? 'blocked' : '')} style={{
     width,
     height,
     left: doc.sheet ? a.x * scale : '50%',
     top: doc.sheet ? a.y * scale : '50%',
     transform: 'translate(-50%,-50%) rotate(' + a.angle + 'deg)',
     cursor: brush ? 'crosshair' : doc.sheet ? 'move' : 'default'
+  }} onContextMenu={e=>{
+    e.preventDefault()
+    actions(true,e.clientX,e.clientY)
   }} onKeyDown={e => {
-    if (e.key === 'Enter') select();
+    if (e.key === 'Enter' || (e.shiftKey&&e.key==='F10')) {
+      e.preventDefault()
+      const box=e.currentTarget.getBoundingClientRect()
+      if(e.key==='Enter'&&e.shiftKey)select(true)
+      else actions(e.key==='F10',box.left,box.bottom)
+    }
   }} onPointerDown={e => {
-    select();
+    if(e.button!==0)return
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey
+    if (additive && !(e.target as HTMLElement).dataset.handle) {
+      select(true)
+      return
+    }
+    if (!selected) select()
     e.currentTarget.setPointerCapture(e.pointerId);
     const rect = e.currentTarget.getBoundingClientRect();
     drag.current = {
@@ -152,9 +171,12 @@ export default function Surface({
   }} onPointerCancel={() => {
     drag.current = null;
     set(undefined);
-  }} onPointerUp={() => {
+  }} onPointerUp={e => {
+    const start=drag.current
     drag.current = null;
-    if (draft) update(draft);
+    if(start&&!start.handle&&tool==='Move'&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<4){
+      actions(false,e.clientX,e.clientY)
+    }else if (draft) update(draft);
     set(undefined);
   }}>
     {exact && (fast || !preview) && !original ? shape.map((path, n) =>

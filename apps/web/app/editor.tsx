@@ -1,3 +1,6 @@
+import { prepareBatch } from './previews';
+import type { Progress } from './components/BatchProgress';
+import { toggleSelection } from './scope';
 import { createContext, useContext, useRef, useEffect, useState, type ReactNode } from 'react';
 import { asset, project, quality, createItem, type Project, type Item } from './model';
 import { arrange, place, fits } from './packing';
@@ -15,7 +18,15 @@ function useStudioController() {
   const [doc, setProject] = useState(initial),
     [past, setPast] = useState<Project[]>([]),
     [future, setFuture] = useState<Project[]>([]);
-  const [selection, selectItem] = useState(''),
+  const [clipboard, setClipboard] = useState<Item>();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 3000);
+    return () => clearTimeout(timer);
+  }, [copied, clipboard]);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [selection, setSelection] = useState<string[]>([]),
     [panel, setPanel] = useState('Select'),
     [zoom, setZoom] = useState(1),
     [busy, setBusy] = useState(''),
@@ -37,14 +48,20 @@ function useStudioController() {
   const {
     items,
     sheet,
+    background,
     ppi
   } = doc,
-    selectedItem = items.find(a => a.id === selection) || items.at(-1),
+    validIds = selection.filter(id => items.some(item => item.id === id)),
+    selectedItem = items.find(a => a.id === validIds.at(-1)) || items.at(-1),
+    selectedIds = validIds.length ? validIds : selectedItem ? [selectedItem.id] : [],
     selectedIndex = selectedItem ? items.indexOf(selectedItem) : -1;
+  function selectItem(id: string, additive = false) {
+    setSelection(additive ? toggleSelection(selectedIds, id) : id ? [id] : []);
+  }
   const gap = doc.gap ?? 3;
   const [allSize, setBatchSize] = useState(35);
   const conflict = sheet && items.some(a => !fits(a, items, gap));
-  function layout(next: Item[], spacing = gap) {
+  function layout(next: Item[], spacing = gap, label?: string) {
     if (next.length > 50) {
       setError('Up to 50 stickers fit in one project. Extract a smaller group.');
       return false;
@@ -54,11 +71,12 @@ function useStudioController() {
       setError('No free layout found. Reduce sticker size or spacing and try again.');
       return false;
     }
-    change({
+    const patch = {
       sheet: true,
       items: packed,
       gap: spacing
-    });
+    };
+    if (label) applyBatch(patch, label); else change(patch);
     setZoom(1);
     return true;
   }
@@ -80,8 +98,8 @@ function useStudioController() {
     color: '#ff0088'
   };
   const rad = (selectedItem?.angle ?? 0) * Math.PI / 180;
-  const borderWidth = selectedItem ? selectedItem.w + 2 * selectedItem.border : 0,
-    borderHeight = selectedItem ? selectedItem.h + 2 * selectedItem.border : 0;
+  const borderWidth = selectedItem ? selectedItem.w + 2 * (selectedItem.border + (selectedItem.outline?.width ?? 0)) : 0,
+    borderHeight = selectedItem ? selectedItem.h + 2 * (selectedItem.border + (selectedItem.outline?.width ?? 0)) : 0;
   const rotatedWidth = Math.abs(Math.cos(rad)) * borderWidth + Math.abs(Math.sin(rad)) * borderHeight;
   const rotatedHeight = Math.abs(Math.sin(rad)) * borderWidth + Math.abs(Math.cos(rad)) * borderHeight;
   function fitView() {
@@ -116,6 +134,38 @@ function useStudioController() {
     o.observe(stage.current!);
     return () => o.disconnect();
   }, []);
+  function applyBatch(patch: Partial<Project> & {
+    items: Item[];
+  }, label: string) {
+    if (busy) return;
+    const parsed = project.safeParse({
+      ...doc,
+      ...patch
+    });
+    if (!parsed.success) return setError('Check sticker sizes and settings.');
+    const targets = parsed.data.items.filter((item, index) => {
+      const previous = items[index];
+      return !previous || JSON.stringify(previous) !== JSON.stringify(item);
+    });
+    if (!targets.length) return;
+    const total = targets.length;
+    setProgress({
+      completed: 0,
+      total
+    });
+    void run(label, async () => {
+      try {
+        await prepareBatch(parsed.data, targets, completed => setProgress({
+          completed,
+          total
+        }));
+        change(patch);
+        await new Promise(resolve => setTimeout(resolve, 420));
+      } finally {
+        setProgress(null);
+      }
+    });
+  }
   function change(p: Partial<Project>) {
     const next = project.safeParse({
       ...doc,
@@ -172,6 +222,7 @@ function useStudioController() {
     setPanel(p);
   }
   function add(a: Item) {
+    if (items.length >= 50) return setError('This project already has 50 stickers.');
     const next = sheet || items.length ? place(a, items, gap) : a;
     if (!next) return setError('No free space. Use Arrange to make room first.');
     setZoom(1);
@@ -181,6 +232,23 @@ function useStudioController() {
     });
     selectItem(a.id);
     choose('Select');
+  }
+  function copySticker() {
+    if (!selectedItem) return;
+    setClipboard({
+      ...selectedItem
+    });
+    setCopied(true);
+  }
+  function pasteSticker() {
+    if (!clipboard || busy || modal) return;
+    setCopied(false);
+    add({
+      ...clipboard,
+      id: crypto.randomUUID(),
+      x: clipboard.x + 6,
+      y: clipboard.y + 6
+    });
   }
   function duplicate() {
     if (selectedItem) add({
@@ -267,6 +335,12 @@ function useStudioController() {
           z: e.shiftKey ? redo : undo,
           y: redo,
           d: duplicate,
+          ...(selectedItem && !window.getSelection()?.toString() ? {
+            c: copySticker
+          } : {}),
+          ...(clipboard ? {
+            v: pasteSticker
+          } : {}),
           s: save
         } as Record<string, () => void>)[e.key.toLowerCase()];
         if (action) {
@@ -312,14 +386,26 @@ function useStudioController() {
       open('');
     });
   }
-  function newProject() {
-    setProject(initial);
+  function startNew(sheetMode = false) {
+    const blank: Project = {
+      ...initial,
+      sheet: sheetMode,
+      name: sheetMode ? 'Untitled sticker sheet' : 'Untitled project'
+    };
+    setProject(blank);
+    setSaved(undefined);
     setPast([]);
     setFuture([]);
     selectItem('');
     setZoom(1);
     choose('Select');
     open('');
+  }
+  function newProject() {
+    startNew(false);
+  }
+  function newSheet() {
+    startNew(true);
   }
   function rename(name: string) {
     setProject({
@@ -334,11 +420,13 @@ function useStudioController() {
     edit,
     items,
     sheet,
+    background,
     ppi,
     selectedItem,
     selectedIndex,
     panel,
     choose,
+    selectedIds,
     selectItem,
     zoom,
     setZoom,
@@ -368,12 +456,17 @@ function useStudioController() {
     split,
     layer,
     duplicate,
+    clipboard,
+    copied,
+    copySticker,
+    pasteSticker,
     remove,
     modal,
     open,
     list,
     loadProject,
     newProject,
+    newSheet,
     library,
     save,
     rename,
@@ -383,6 +476,8 @@ function useStudioController() {
     canUndo: !!past.length,
     canRedo: !!future.length,
     busy,
+    applyBatch,
+    progress,
     errorMessage,
     setError,
     trace,

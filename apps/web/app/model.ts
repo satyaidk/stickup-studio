@@ -19,7 +19,14 @@ export const item = z.object({
   h: mm,
   angle: z.number().min(-360).max(360),
   crop: z.tuple([fraction, fraction, fraction, fraction]).refine(([l, t, r, b]) => l + r < .99999 && t + b < .99999),
+  outline: z.object({
+    width: z.number().min(0).max(10),
+    color: z.string().regex(/^#[\da-f]{6}$/i)
+  }).optional(),
   enhance: z.object({
+    graphics: z.boolean().optional(),
+    radius: z.number().min(0.5).max(2.5).optional(),
+    deblur: z.int().min(0).max(100).optional(),
     noise: z.int().min(0).max(100),
     sharp: z.int().min(0).max(100)
   }).optional(),
@@ -45,6 +52,10 @@ export const project = z.object({
   id: z.uuid(),
   name: z.string().trim().min(1).max(80),
   sheet: z.boolean(),
+  background: z.object({
+    mode: z.enum(['transparent', 'solid']),
+    color: z.string().regex(/^#[\da-f]{6}$/i)
+  }).optional(),
   gap: z.number().min(0).max(20).optional(),
   ppi: z.int().min(72).max(600),
   items: z.array(item).max(50)

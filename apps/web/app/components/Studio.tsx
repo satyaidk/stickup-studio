@@ -20,11 +20,13 @@ export function Studio() {
       upload(e.target.files?.[0]);
       e.target.value = '';
     }} />
+    <div style={{display:'contents'}} inert={!!busy}>
     <Header />
     <ToolRail />
     <Workspace />
     <Inspector />
     <Dialogs />
+    </div>
     <Feedback />
   </main>;
 }

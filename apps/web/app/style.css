@@ -98,6 +98,10 @@ input[type=color]{padding:0;vertical-align:middle;width:44px;height:32px;cursor:
 .paper .nw,.paper .sw{--tx:2px}.paper .ne,.paper .se{--tx:-2px}
 .paper .nw,.paper .ne{--ty:2px}.paper .sw,.paper .se{--ty:-2px}
 
+.object.marked{outline:2px dashed #7045ff;outline-offset:2px}
+.layer-choice{display:flex;align-items:center;gap:8px}
+.scope select{display:block;width:100%;margin-top:4px}
+input[type=checkbox]{accent-color:var(--purple)}
 .object.blocked{outline:2px dashed #e13f47;background:#ff424225}
 .paper{overflow:hidden}
 
@@ -119,3 +123,16 @@ input[type=color]{padding:0;vertical-align:middle;width:44px;height:32px;cursor:
 .rotate-grip svg{pointer-events:none;width:16px;height:16px}
 .rotate-grip:active{cursor:grabbing}
 .angle-badge{position:absolute;left:50%;top:50%;padding:6px 10px;color:white;font-weight:600;background:#282040e8;border-radius:8px;pointer-events:none}
+
+.sheet-background{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:13px;background:white}
+.sheet-background .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sheet-background strong{display:flex;align-items:center;gap:7px}
+.sheet-background strong svg{width:17px}
+.sheet-background .mode{display:grid;grid-template-columns:1fr 1fr}
+.sheet-background .mode button{display:flex;align-items:center;justify-content:center;gap:6px}
+.sheet-background .mode svg{width:15px}
+.sheet-background input[type=color]{width:38px;height:32px;padding:3px;vertical-align:middle}
+.sheet-background .swatches{display:flex;gap:8px;flex-wrap:wrap}
+.sheet-background .swatches button{width:25px;height:25px;padding:0;border:1px solid #aaa;border-radius:50%}
+.sheet-background .swatches button.chosen{outline:2px solid var(--purple);outline-offset:2px}
+.sheet-background small{color:#777}

@@ -1,4 +1,4 @@
-import { Sticker, Undo2, Redo2, Download, FolderOpen, Save, CircleHelp } from 'lucide-react';
+import { Sticker, Undo2, Redo2, Download, FolderOpen, Save, CircleHelp, FilePlus2, Grid2X2 } from 'lucide-react';
 import { useEditor } from '../editor';
 
 export function Header() {
@@ -13,13 +13,21 @@ export function Header() {
     undo,
     redo,
     open,
-    selectedItem
+    selectedItem,
+    newProject,
+    newSheet
   } = useEditor();
   return <header>
     <strong>
       <Sticker />Sticker Studio</strong>
     <input className="name" aria-label="Project name" value={doc.name} onChange={e => rename(e.target.value)} maxLength={80} />
     <small>{status}</small>
+    <button title="New blank project" onClick={newProject}>
+      <FilePlus2 />
+    </button>
+    <button title="New A4 sticker sheet" onClick={newSheet}>
+      <Grid2X2 />
+    </button>
     <button title="Open project" onClick={library}>
       <FolderOpen />
     </button>

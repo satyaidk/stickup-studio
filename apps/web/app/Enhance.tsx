@@ -1,3 +1,6 @@
+import {useEditor} from './editor'
+import {ScopePicker} from './components/ScopePicker'
+import type {Scope} from './scope'
 import { useEffect, useState } from 'react';
 import { X, SlidersHorizontal, Check } from 'lucide-react';
 import { request } from './apiClient';
@@ -7,25 +10,17 @@ type Props = {
   doc: Project;
   item: Item;
   close: () => void;
-  apply: (settings: Settings | undefined, all: boolean) => void;
+  apply: (settings: Settings | undefined, scope: Scope) => void;
 };
-const presets = [{
-  name: 'Gentle',
-  noise: 20,
-  sharp: 25
-}, {
-  name: 'Balanced',
-  noise: 45,
-  sharp: 50
-}, {
-  name: 'Crisp text',
-  noise: 25,
-  sharp: 75
-}, {
-  name: 'Noisy photo',
-  noise: 75,
-  sharp: 35
-}];
+const presets = [
+  {name:'Sticker art', noise:45, sharp:55, deblur:65, radius:1.1, graphics:true},
+  {name:'Small text', noise:20, sharp:65, deblur:75, radius:0.8, graphics:true},
+  {name:'Soft photo', noise:25, sharp:40, deblur:55, radius:1.4, graphics:false},
+  {name:'Noisy photo', noise:80, sharp:30, deblur:25, radius:1, graphics:false}
+]
+const sliders = [
+  ['noise','Noise reduction'], ['deblur','Deblur'], ['sharp','Sharpening'], ['radius','Edge radius']
+] as const
 
 export default function Enhance({
   doc,
@@ -33,17 +28,15 @@ export default function Enhance({
   close,
   apply
 }: Props) {
-  const [settings, set] = useState<Settings>(item.enhance ?? {
-    noise: 45,
-    sharp: 50
-  });
+  const [settings, set] = useState<Settings>(item.enhance ?? presets[0]);
   const [proof, show] = useState({
     url: '',
     key: ''
   });
   const [error, fail] = useState('');
   const [split, slide] = useState(50);
-  const [all, batch] = useState(false);
+  const {selectedIds} = useEditor();
+  const [scope, setScope] = useState<Scope>(selectedIds.length>1?'selection':'one');
   const [zoom, magnify] = useState(1);
   const body = JSON.stringify({
     ...doc,
@@ -124,26 +117,25 @@ export default function Enhance({
           <small>Artwork only · {w} × {h} source pixels · {native} native PPI at current size</small>
         </div>
         <div className="instructions">
-          <strong>Cleanup presets</strong>
-          <div className="pair">{presets.map(p =>
-            <button key={p.name} className={p.noise === settings.noise && p.sharp === settings.sharp ? 'active' : 'wide'} onClick={() => set({
-              noise: p.noise,
-              sharp: p.sharp
-            })}>{p.name}</button>)}</div>
-          {(['noise', 'sharp'] as const).map(k =>
-            <label key={k}>{k === 'noise' ? 'Noise reduction' : 'Sharpening'} · {settings[k]}%
-              <input type="range" value={settings[k]} onChange={e => set({
-                ...settings,
-                [k]: +e.target.value
-              })} />
-            </label>)}
+          <ScopePicker value={scope} onChange={setScope}/>
+          <div className="pair">{presets.map(({name,...values}) =>
+            <button key={name} className={sliders.every(([k])=>settings[k]===values[k]) && settings.graphics===values.graphics?'active':'wide'}
+              onClick={()=>set(values)}>{name}</button>)}</div>
+          <label><input type="checkbox" checked={!!settings.graphics} onChange={e=>set({...settings,graphics:e.target.checked})}/> Smooth flat artwork</label>
+          {sliders.map(([key,label])=>{
+            const radius=key==='radius'
+            const value=settings[key]??(radius?1.25:0)
+            return <label key={key}>{label} ? {value}{radius?' px':'%'}
+              <input type="range" min={radius?0.5:0} max={radius?2.5:100} step={radius?0.1:1}
+                value={value} onChange={e=>set({...settings,[key]:+e.target.value})}/>
+            </label>
+          })}
+          <button className="primary" disabled={!ready} onClick={()=>apply(settings.noise||settings.sharp||settings.deblur?settings:undefined,scope)}>
+            <Check/>Apply cleanup
+          </button>
+          <button onClick={()=>apply(undefined,scope)}>Remove cleanup</button>
           <small>Check lettering and thin edges. Too much cleanup can smooth details or create halos.</small>
           {native < doc.ppi && <small className="warning">For {doc.ppi} native PPI, reduce the artwork to about {(w * 25.4 / doc.ppi).toFixed(1)} × {(h * 25.4 / doc.ppi).toFixed(1)} mm or use a larger source.</small>}
-          {doc.items.length > 1 && <label>
-            <input type="checkbox" checked={all} onChange={e => batch(e.target.checked)} /> Apply to all {doc.items.length} stickers</label>}
-          <button className="primary" disabled={!ready} onClick={() => apply(settings.noise || settings.sharp ? settings : undefined, all)}>
-            <Check />Apply cleanup</button>
-          <button onClick={() => apply(undefined, all)}>Remove cleanup</button>
           <small>HD and 4K PNG sizes are available under Export. Enlarging a file cannot restore missing detail.</small>
         </div>
       </div>

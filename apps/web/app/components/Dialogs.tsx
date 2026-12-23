@@ -1,3 +1,5 @@
+import {CustomSize} from './CustomSize'
+import {updateTargets} from '../scope'
 import { X } from 'lucide-react';
 import { useEditor } from '../editor';
 import { Selection } from '../Selection';
@@ -10,10 +12,12 @@ import { ExportPanel } from './ExportPanel';
 export function Dialogs() {
   const {
     modal,
+    selectedIds,
     selectedItem,
     doc,
     open,
     change,
+    applyBatch,
     items,
     split,
     sheet,
@@ -24,13 +28,11 @@ export function Dialogs() {
     setZoom,
     choose
   } = useEditor();
-  return <>{modal === 'Enhance' && selectedItem ? <Enhance item={selectedItem} doc={doc} close={() => open('')} apply={(enhance, all) => {
-    change({
-      items: items.map(a => all || a === selectedItem ? {
-        ...a,
-        enhance
-      } : a)
-    });
+  if(modal==='Custom size'&&selectedItem)return <CustomSize item={selectedItem}/>
+  return <>{modal === 'Enhance' && selectedItem ? <Enhance item={selectedItem} doc={doc} close={() => open('')} apply={(enhance, scope) => {
+    const patch={items:updateTargets(items,selectedItem,selectedIds,scope,{enhance})}
+    if(scope==='one')change(patch)
+    else applyBatch(patch,enhance?'Enhancing stickers':'Restoring stickers')
     open('');
   }} /> : (modal === 'Crop' || modal === 'Extract') && selectedItem ? <Selection item={selectedItem} doc={doc} split={split} extract={modal === 'Extract'} close={() => open('')} apply={v => {
     const extract = modal === 'Extract';

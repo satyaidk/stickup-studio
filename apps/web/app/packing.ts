@@ -6,8 +6,8 @@ export function bounds(a: Item) {
   const rad = a.angle * Math.PI / 180,
     c = Math.abs(Math.cos(rad)),
     s = Math.abs(Math.sin(rad));
-  const w = a.w + 2 * a.border,
-    h = a.h + 2 * a.border;
+  const w = a.w + 2 * (a.border + (a.outline?.width ?? 0)),
+    h = a.h + 2 * (a.border + (a.outline?.width ?? 0));
   return {
     x: a.x,
     y: a.y,

@@ -1,0 +1,18 @@
+.shade.batch-overlay{z-index:40;background:#241a3f66;backdrop-filter:blur(4px)}
+.batch-card{width:min(360px,90%);padding:20px 32px 32px;background:linear-gradient(#f3efff,white 75%);border-radius:24px;box-shadow:0 20px 80px #24174635;text-align:center}
+.batch-card h3{font-size:19px;margin:8px 0 20px}
+.batch-count{display:flex;justify-content:space-between;align-items:center;font-variant-numeric:tabular-nums;color:#635a78}
+.batch-count b{color:#6440db;font-size:18px}
+.batch-track{margin-top:10px;height:10px;background:#ebe7ff;border-radius:12px;overflow:hidden}
+.batch-track div{height:100%;border-radius:inherit;background:linear-gradient(90deg,#734af6,#ba82ff,#ff90b8);transition:width .32s ease}
+.studio-girl{width:210px;overflow:visible}
+.float-girl{animation:bob 1.6s ease-in-out infinite}
+.wand{transform-origin:160px 128px;animation:wave .85s ease-in-out infinite alternate}
+.blink{transform-origin:110px 88px;animation:blink 3.2s infinite}
+.studio-girl use{animation:glitter 1.1s infinite alternate}
+.studio-girl use:nth-child(2){animation-delay:-.7s}
+@keyframes bob{50%{transform:translateY(-6px)}}
+@keyframes wave{from{transform:rotate(-10deg)}to{transform:rotate(12deg)}}
+@keyframes blink{0%,45%,51%,100%{transform:scaleY(1)}48%{transform:scaleY(.07)}}
+@keyframes glitter{from{opacity:.25;transform:translateY(4px)}to{opacity:1;transform:translateY(-5px)}}
+@media(prefers-reduced-motion:reduce){.studio-girl *{animation:none}.batch-track div{transition:none}}

@@ -5,7 +5,7 @@ import {resolve} from 'node:path'
 import {z} from 'zod'
 import {project,asset} from '../../model'
 
-const dir=resolve('data')
+const dir=resolve(process.env.STUDIO_DATA || 'data')
 function database(){
  mkdirSync(dir,{recursive:true})
  const db=new DatabaseSync(resolve(dir,'studio.db'))
@@ -59,3 +59,4 @@ export async function POST(req:Request){
  }catch{return error('Check project values, source files and output dimensions (40 MP maximum).')}
  return error('Unknown action')
 }
+

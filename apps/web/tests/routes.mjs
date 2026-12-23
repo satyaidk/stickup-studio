@@ -1,0 +1,45 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
+import {readFileSync,mkdirSync,writeFileSync,rmSync,mkdtempSync} from 'node:fs'
+import {resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import ts from 'typescript'
+import {createItem} from '../app/model.ts'
+
+test('local route integration with SQLite and Python',async()=>{
+ const root=process.cwd(),temp=mkdtempSync(resolve('test-'))
+ try{
+ mkdirSync(temp+'/api/action',{recursive:true})
+ for(const [from,to] of [['model','model'],['api/[action]/route','api/action/route']]){
+ const js=ts.transpileModule(readFileSync('app/'+from+'.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+ writeFileSync(temp+'/'+to+'.js',js)
+ }
+ writeFileSync(temp+'/package.json','{"type":"commonjs"}')
+ process.env.STUDIO_DATA=temp+"/data"
+ const {GET,POST}=await import(pathToFileURL(temp+'/api/action/route.js'))
+ async function api(path,body){
+ const data=Buffer.isBuffer(body)?body:Buffer.from(JSON.stringify(body||{}))
+ const res=await (body?POST:GET)(new Request('http://localhost/api/'+path,body?{method:'POST',headers:{'Content-Length':String(data.length)},body:data}:{}))
+ if(!res.ok)throw Error(await res.text())
+ return res.headers.get('Content-Type').includes('png')?Buffer.from(await res.arrayBuffer()):res.json()
+ }
+ const py=(code,input)=>execFileSync(process.env.STUDIO_PYTHON||'python',['-c',code],{input})
+ const png=py("from PIL import Image,ImageDraw;import sys;i=Image.new('RGB',(300,300),'white');ImageDraw.Draw(i).ellipse((60,60,240,240),'red');i.save(sys.stdout.buffer,'PNG')")
+ await assert.rejects(api('assets',Buffer.from('bad')))
+ const a=await api('assets',png)
+ assert.equal(a.w,300)
+ assert.deepEqual(readFileSync(temp+'/data/'+a.id+'.original'),png)
+ const i={...createItem(a),remove:true,w:50,h:50}
+ const doc={version:1,id:crypto.randomUUID(),name:'test',ppi:300,sheet:true,items:[i]}
+ await api('projects',doc)
+ assert.deepEqual(await api('projects?id='+doc.id),doc)
+ for(const [mode,w,h] of [['single',591,591],['sheet',2480,3508],['preview',850,850]]){
+ const out=await api('render',{...doc,mode})
+ assert.equal(out.readUInt32BE(16),w)
+ assert.equal(out.readUInt32BE(20),h)
+ py("from PIL import Image;import sys;i=Image.open(sys.stdin.buffer);assert i.getpixel((0,0))[3]==0 and i.getpixel((i.width//2,i.height//2))==(255,0,0,255) and abs(i.info['dpi'][0]-300)<1",out)
+ }
+ }finally{process.chdir(root);rmSync(temp,{recursive:true,force:true})}
+})
+

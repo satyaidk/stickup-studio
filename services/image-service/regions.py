@@ -1,5 +1,6 @@
 """Detect separate designs in normalized source coordinates."""
 import cv2
+from curves import curves, path_data
 import numpy as np
 from PIL import Image
 
@@ -56,18 +57,8 @@ def isolate(image, box):
     return Image.fromarray(np.minimum(mask, np.asarray(image.getchannel('A'))))
 
 
-def outlines(art):
-    alpha = np.asarray(art.getchannel('A'))
-    contours, _ = cv2.findContours((alpha >= 128).astype('uint8'),
-                                  cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    return [cv2.approxPolyDP(c, .75, True) for c in contours if cv2.contourArea(c) >= 4]
-
-
-def vector_group(art, scale, color, x=0, y=0):
-    paths = []
-    for contour in outlines(art):
-        pts = ' L'.join(f'{x+.5} {y+.5}' for x, y in contour[:, 0])
-        paths.append(f'<path d="M{pts} Z"/>')
+def vector_group(art, scale, color, x=0, y=0, smooth=True):
+    paths = [f'<path d="{path_data(curve)}"/>' for curve in curves(art, scale, smooth)]
     if not paths:
         raise ValueError('No visible contour')
     return (f'<g transform="translate({x} {y})" fill="none" stroke="{color}" '
@@ -81,5 +72,5 @@ def document(w, h, scale, groups):
             '<g id="CutContour">' + ''.join(groups) + '</g></svg>')
 
 
-def svg(art, scale, color):
-    return document(*art.size, scale, [vector_group(art, scale, color)])
+def svg(art, scale, color, smooth=True):
+    return document(*art.size, scale, [vector_group(art, scale, color, smooth=smooth)])

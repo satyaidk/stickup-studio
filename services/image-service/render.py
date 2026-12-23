@@ -1,8 +1,11 @@
 import sys
+import base64
+from io import BytesIO
 import math
 from enhance import enhance
+from curves import border_distance, preview_paths
 import json
-from regions import regions, isolate, outlines, svg, vector_group, document
+from regions import regions, isolate, svg, vector_group, document
 from PIL import ImageColor
 import cv2
 import numpy as np
@@ -40,7 +43,9 @@ def cutout(item):
 
 
 def sticker(item, scale):
-    pad = round(item['border']*scale)
+    outer = item.get('outline', {})
+    inner = round(item['border']*scale)
+    pad = round((item['border']+outer.get('width', 0))*scale)
     width, height = [max(1, round(item[k]*scale)) for k in ('w', 'h')]
     if (width + height + 4*pad)**2 > 80_000_000:
         raise ValueError('Sticker too large')
@@ -49,21 +54,37 @@ def sticker(item, scale):
         art = ImageOps.expand(art, pad)
         alpha = np.array(art.getchannel('A'))
         if alpha.max():
-            distance = cv2.distanceTransform((alpha < 64).astype('uint8'), cv2.DIST_L2, 5)
-            ring = Image.fromarray((distance <= pad).astype('uint8') * 255)
-            if item['smooth']:
-                ring = ring.filter(ImageFilter.GaussianBlur(.65))
-            layer = Image.new('RGBA', art.size, item['color'])
-            layer.putalpha(ring)
-            layer.alpha_composite(art)
-            art = layer
+            distance = border_distance(alpha, scale, pad, item['smooth'])
+            layers = []
+            if inner:
+                layers.append((inner, item['color']))
+            if pad > inner:
+                layers.append((pad, outer['color']))
+            for radius, color in layers:
+                coverage = np.clip(radius + .5 - distance, 0, 1)
+                ring = Image.fromarray((coverage * 255).astype('uint8'))
+                if item['smooth']:
+                    ring = ring.filter(ImageFilter.GaussianBlur(.65))
+                layer = Image.new('RGBA', art.size, color)
+                layer.putalpha(ring)
+                layer.alpha_composite(art)
+                art = layer
     return art.rotate(-item['angle'], Image.Resampling.BICUBIC, expand=True)
 
 
-def render(doc, mode):
+def render(doc, mode, output=None):
+    output = output or sys.stdout.buffer
     ppi = doc['ppi']
     scale = ppi / 25.4
     first = doc['items'][0]
+    if mode == 'previews':
+        results = []
+        for item in doc['items']:
+            buffer = BytesIO()
+            render(dict(doc, items=[item]), 'preview', buffer)
+            results.append(base64.b64encode(buffer.getvalue()).decode('ascii'))
+        print(json.dumps(results))
+        return
     if mode == 'compare':
         source = cutout(first)
         processed = enhance(source, first.get('enhance'))
@@ -72,13 +93,13 @@ def render(doc, mode):
         pair = Image.new('RGBA', (size[0]*2, size[1]))
         for n, image in enumerate((source, processed)):
             pair.paste(image.resize(size, Image.Resampling.LANCZOS), (size[0]*n, 0))
-        pair.save(sys.stdout.buffer, 'PNG', compress_level=2)
+        pair.save(output, 'PNG', compress_level=2)
         return
     if mode in ('hd', 'fourK'):
         target = 1920 if mode == 'hd' else 3840
         angle = math.radians(first['angle'])
         c, s = abs(math.cos(angle)), abs(math.sin(angle))
-        w, h = (first[k]+2*first['border'] for k in ('w', 'h'))
+        w, h = (first[k]+2*(first['border']+first.get('outline', {}).get('width', 0)) for k in ('w', 'h'))
         longest = max(w*c+h*s, w*s+h*c)
         scale = target/longest
         ppi = scale*25.4
@@ -95,18 +116,20 @@ def render(doc, mode):
             art = sticker(item, scale)
             groups.append(vector_group(art, scale, item.get('cut', {}).get('color', '#ff0088'),
                                        round(item['x']*scale-art.width/2),
-                                       round(item['y']*scale-art.height/2)))
+                                       round(item['y']*scale-art.height/2), item['smooth']))
         print(document(210*scale, 297*scale, scale, groups))
         return
     if mode == 'sheet':
-        result = Image.new('RGBA', (round(210*scale), round(297*scale)))
+        background=doc.get('background',{'mode':'transparent','color':'#ffffff'})
+        fill=background['color'] if background['mode']=='solid' else (0,0,0,0)
+        result = Image.new('RGBA', (round(210*scale), round(297*scale)), fill)
         for item in doc['items']:
             art = sticker(item, scale)
             result.alpha_composite(art, (round(item['x']*scale-art.width/2),
                                          round(item['y']*scale-art.height/2)))
     else:
         if mode == 'preview':
-            scale = 850 / (max(first['w'], first['h'])+2*first['border'])
+            scale = 850 / (max(first['w'], first['h'])+2*(first['border']+first.get('outline', {}).get('width', 0)))
         result = sticker(first, scale)
     if mode in ('hd', 'fourK') and max(result.size) != target:
         # Account for integer padding and rotation rounding.
@@ -116,10 +139,11 @@ def render(doc, mode):
     cut = first.get('cut', {})
     color = cut.get('color', '#ff0088')
     if mode == 'cutline':
-        print(svg(result, scale, color))
+        print(svg(result, scale, color, first['smooth']))
         return
     if mode == 'preview' and cut.get('visible'):
         pixels = np.array(result)
-        cv2.drawContours(pixels, outlines(result), -1, ImageColor.getrgb(color)+(255,), 5, cv2.LINE_AA)
+        paths = preview_paths(result, scale, first['smooth'])
+        cv2.polylines(pixels, paths, True, ImageColor.getrgb(color)+(255,), 4, cv2.LINE_AA, shift=4)
         result = Image.fromarray(pixels)
-    result.save(sys.stdout.buffer, 'PNG', dpi=(ppi, ppi))
+    result.save(output, 'PNG', dpi=(ppi, ppi))

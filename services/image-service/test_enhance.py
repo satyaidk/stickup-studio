@@ -25,3 +25,18 @@ def test_soft_edge_contrast():
     image = Image.fromarray(soft).convert('RGBA')
     out = np.array(enhance(image, dict(noise=0, sharp=70)))
     assert out[30, 61, 0] - out[30, 58, 0] > soft[30, 61, 0] - soft[30, 58, 0]
+
+def test_deblur_small_transparent_lettering():
+    reference = np.full((40, 120, 3), 230, dtype='uint8')
+    reference[:, 15:100:8] = 20
+    blurred = cv2.GaussianBlur(reference, (7, 7), .9)
+    pixels = np.zeros((40,120,4), dtype='uint8')
+    pixels[17:23,:,:3] = blurred[17:23]
+    pixels[17:23,:,3] = 255
+    settings = dict(noise=0, sharp=30, radius=.9, graphics=True, deblur=85)
+    out = np.array(enhance(Image.fromarray(pixels), settings))
+    assert np.array_equal(out[:,:,3], pixels[:,:,3])
+    def mse(rgb):
+        return np.mean((rgb[17:23,:,:3].astype(float)-reference[17:23])**2)
+    assert mse(out) < mse(pixels)
+    assert out[17, 15, 0] < pixels[17, 15, 0]

@@ -27,3 +27,15 @@ def test_template(tmp_path, monkeypatch):
         path = svg(art,10,'#ff0088')
         assert 'width="44.0000mm"' in path and 'stroke="#ff0088"' in path
         assert path.count(' Z"') == 1
+
+def test_two_printed_rings(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Image.new('RGBA',(100,100),'red').save('art.png')
+    item = dict(asset={'id':'art'}, remove=False, strokes=[], crop=[0]*4,
+                w=10,h=10,angle=0,border=2,color='#ffffff',smooth=False,
+                outline=dict(width=1,color='#0000ff'))
+    result = sticker(item,10)
+    assert result.size == (160,160)
+    assert result.getpixel((5,80)) == (0,0,255,255)
+    assert result.getpixel((15,80)) == (255,255,255,255)
+    assert result.getpixel((50,80)) == (255,0,0,255)

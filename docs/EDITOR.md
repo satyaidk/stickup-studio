@@ -1,12 +1,12 @@
 # Editor maintenance
 
-Paths are relative to apps/web/app. Start with page.tsx and components/Studio.tsx for the mounted UI.
+Paths are relative to app/. Start with page.tsx and components/Studio.tsx for the mounted UI.
 
 | Change | Files | How to check |
 | --- | --- | --- |
 | Save, selection, undo and keyboard commands | editor.tsx | Change one object, undo, redo and reopen a saved copy |
 | Navigation and layout | components/Header, ToolRail, Toolbar, Workspace and StatusBar | Test both sheet and single modes |
-| Placement and transform controls | components/Canvas, Surface.tsx, components/Handles, geometry.ts, packing.ts | Run node --test tests/geometry.mjs tests/packing.mjs from apps/web |
+| Placement and transform controls | components/Canvas, Surface.tsx, components/Handles, geometry.ts, packing.ts | Run node --test tests/geometry.mjs tests/packing.mjs from the repository root |
 | Properties | components/Inspector, StickerInfo, Field and individual Panel files | Check numeric values with Enter and blur |
 | Crop or extract | Selection.tsx, geometry.ts and services/image-service/regions.py | Drag all four edges and check that only the intended axis changes |
 | Enhancement | Enhance.tsx and services/image-service/enhance.py | Compare at 2× and check transparency against a checkerboard |

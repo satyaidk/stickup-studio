@@ -15,7 +15,7 @@ function database(){
 function error(error:string){return Response.json({error},{status:400})}
 function png(bytes:Buffer){return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'image/png'}})}
 function processImage(action:string,input:string){
- const child=spawnSync(process.env.STUDIO_PYTHON||'python',[resolve('../../services/image-service/worker.py'),action],{cwd:dir,input,timeout:45000,maxBuffer:100*1024*1024,windowsHide:true})
+ const child=spawnSync(process.env.STUDIO_PYTHON||'python',[resolve('services/image-service/worker.py'),action],{cwd:dir,input,timeout:45000,maxBuffer:100*1024*1024,windowsHide:true})
  if(child.status!==0)throw new Error('Processing failed')
  return child.stdout
 }

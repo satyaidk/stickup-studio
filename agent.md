@@ -41,4 +41,4 @@ At the start of every new session:
 
 Keep `AGENTS.md` concise (target under 200 lines). Put detailed product, UI, print, and implementation references in the other documents so every session does not load the whole specification unnecessarily.
 
-Frontend owns apps/web, processing owns services, print owns renderer, QA owns tests. Use small scoped reads and update contracts first.
+Frontend owns the root Next.js app, processing owns services, print owns the renderer, QA owns tests. Use small scoped reads and update contracts first.

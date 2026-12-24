@@ -1,9 +1,11 @@
+import { useDraft } from './useDraft';
+import { activate, pagesOf, revisePages, type PageAction } from './pages';
 import { prepareBatch } from './previews';
 import type { Progress } from './components/BatchProgress';
 import { toggleSelection } from './scope';
 import { createContext, useContext, useRef, useEffect, useState, type ReactNode } from 'react';
 import { asset, project, quality, createItem, type Project, type Item } from './model';
-import { arrange, place, fits } from './packing';
+import { arrange, place, fits, paginate, placeCopies, translateSelection } from './packing';
 import { request, rememberRegions } from './apiClient';
 const initial: Project = {
   id: '',
@@ -14,11 +16,17 @@ const initial: Project = {
   items: []
 };
 
+export type DraftEntry = {id:string; name:string; seq:number; updated:number; pages:number};
+export type VersionEntry = {id:number; name:string; archived:number; pages:number};
+type Snapshot = {doc: Project; ids: string[]}
+type HistoryEntry = {before: Snapshot; after: Snapshot}
+
 function useStudioController() {
   const [doc, setProject] = useState(initial),
-    [past, setPast] = useState<Project[]>([]),
-    [future, setFuture] = useState<Project[]>([]);
-  const [clipboard, setClipboard] = useState<Item>();
+    [past, setPast] = useState<HistoryEntry[]>([]),
+    [future, setFuture] = useState<HistoryEntry[]>([]);
+  const [clipboard, setClipboard] = useState<Item[]>();
+  const [focused, setFocused] = useState(false);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -27,6 +35,7 @@ function useStudioController() {
   }, [copied, clipboard]);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [selection, setSelection] = useState<string[]>([]),
+    [inspectorOpen,setInspectorOpen] = useState(false),
     [panel, setPanel] = useState('Select'),
     [zoom, setZoom] = useState(1),
     [busy, setBusy] = useState(''),
@@ -37,6 +46,19 @@ function useStudioController() {
       name: string;
     }[]>([]),
     [saved, setSaved] = useState<Project>();
+  const revision = useRef(0);
+  const [drafts,setDrafts] = useState<DraftEntry[]>([]);
+  const [libraryError,setLibraryError] = useState(false);
+  const [recovered,setRecovered] = useState<Project>();
+  const dirty = doc!==saved && doc!==initial && doc!==recovered && !!doc.id;
+  const draft = useDraft(doc,dirty);
+  useEffect(()=>{
+    let live=true;
+    request('drafts').then(r=>r.json()).then(entries=>{
+      if (live && Array.isArray(entries)) setDrafts(entries);
+    }).catch(()=>{if(live)setLibraryError(true)});
+    return ()=>{live=false};
+  },[]);
   const [tool, setBrush] = useState<'Move' | 'Erase' | 'Restore'>('Move'),
     [radius, setRadius] = useState(4),
     [original, setOriginal] = useState(false);
@@ -52,18 +74,35 @@ function useStudioController() {
     ppi
   } = doc,
     validIds = selection.filter(id => items.some(item => item.id === id)),
-    selectedItem = items.find(a => a.id === validIds.at(-1)) || items.at(-1),
+    selectedItem = items.find(a => a.id === validIds.at(-1)) ?? (!sheet ? items.at(-1) : undefined),
     selectedIds = validIds.length ? validIds : selectedItem ? [selectedItem.id] : [],
     selectedIndex = selectedItem ? items.indexOf(selectedItem) : -1;
+  const showSheet = sheet && (!focused || !selectedItem);
   function selectItem(id: string, additive = false) {
-    setSelection(additive ? toggleSelection(selectedIds, id) : id ? [id] : []);
+    const ids = additive ? toggleSelection(selectedIds, id) : id ? [id] : [];
+    if (!ids.length || additive) setFocused(false);
+    if (ids.length!==1) setBrush('Move');
+    setSelection(ids);
+  }
+  function selectAll() {
+    if (!sheet || !items.length) return;
+    setFocused(false);
+    setSelection(items.map(item=>item.id));
+    choose('Layers');
+  }
+  function focusSticker() {
+    if (!selectedItem) return;
+    setSelection([selectedItem.id]);
+    setFocused(true);
+    setZoom(1);
+    choose('Select');
   }
   const gap = doc.gap ?? 3;
   const [allSize, setBatchSize] = useState(35);
   const conflict = sheet && items.some(a => !fits(a, items, gap));
   function layout(next: Item[], spacing = gap, label?: string) {
     if (next.length > 50) {
-      setError('Up to 50 stickers fit in one project. Extract a smaller group.');
+      setError('Up to 50 stickers fit in one page. Extract a smaller group.');
       return false;
     }
     const packed = arrange(next, spacing);
@@ -81,17 +120,64 @@ function useStudioController() {
     return true;
   }
   function split(designs: Item[]) {
-    if (!layout([...items.slice(0, selectedIndex), ...designs, ...items.slice(selectedIndex + 1)])) return;
+    const batch = [...items.slice(0,selectedIndex), ...designs, ...items.slice(selectedIndex+1)];
+    const packed = paginate(batch, gap);
+    if (!packed) return setError('A sticker is too large for A4. Reduce its size first.');
+    const pages = pagesOf(doc);
+    const index = doc.pageIndex ?? 0;
+    pages.splice(index,1,...packed.map(items=>({items,gap,background})));
+    const next = activate(doc,pages,index);
+    if (!change({items:next.items, sheet:true, otherPages:next.otherPages, pageIndex:index}, [designs[0].id])) return;
+    setZoom(1);
     selectItem(designs[0].id);
     choose('Arrange');
     open('');
   }
-  function switchSheet() {
-    if (items.every(a => fits(a, items, gap))) change({
-      sheet: true
-    }); else layout(items);
+  function resetPageView(next:Project) {
+    setFocused(false);
+    selectItem(next.items.at(-1)?.id ?? '');
+    setZoom(1);
+    choose('Select');
+    setInspectorOpen(false);
+    open('');
   }
-  const fit = Math.max(.1, Math.min((space[0] - 74) / (sheet ? 210 : 94), (space[1] - 74) / (sheet ? 297 : 94)));
+  function goToPage(index:number) {
+    if (index === (doc.pageIndex ?? 0) && sheet) {setFocused(false); return}
+    const next = activate(doc,pagesOf(doc),index);
+    setProject(next);
+    // Browsing pages alone does not edit the saved artwork.
+    if (doc===saved) setSaved(next);
+    if (doc===recovered) setRecovered(next);
+    resetPageView(next);
+  }
+  function managePage(action:PageAction, target = doc.pageIndex ?? 0) {
+    const pages = pagesOf(doc);
+    if (!pages[target] || (action==='delete' && pages.length===1)) return;
+    if (action==='delete' && pages[target].items.length &&
+        !window.confirm('Delete page ' + (target+1) + ' and its stickers? You can undo this.')) return;
+    const current = doc.pageIndex ?? 0;
+    const base = target === current ? doc : activate(doc,pages,target);
+    let next = revisePages(base,action);
+    if(next===base) return;
+    if (action==='delete' && target!==current) {
+      next=activate(next,pagesOf(next),current-(target<current ? 1 : 0));
+    }
+    const {background,gap,otherPages,pageIndex} = next;
+    if (!change({sheet:true,items:next.items,background,gap,otherPages,pageIndex}, next.items.slice(-1).map(item=>item.id))) return;
+    resetPageView(next);
+  }
+  function switchSheet() {
+    setFocused(false);
+    setZoom(1);
+    if (sheet) return;
+    if (!items.every(a => fits(a, items, gap))) return layout(items);
+    const next = {...doc,sheet:true};
+    setProject(next);
+    if (doc===saved) setSaved(next);
+    if (doc===recovered) setRecovered(next);
+    setSelection(selectedIds);
+  }
+  const fit = Math.max(.1, Math.min((space[0] - 74) / (showSheet ? 210 : 94), (space[1] - 74) / (showSheet ? 297 : 94)));
   const scale = fit * zoom;
   const cut = selectedItem?.cut || {
     visible: false,
@@ -103,19 +189,19 @@ function useStudioController() {
   const rotatedWidth = Math.abs(Math.cos(rad)) * borderWidth + Math.abs(Math.sin(rad)) * borderHeight;
   const rotatedHeight = Math.abs(Math.sin(rad)) * borderWidth + Math.abs(Math.cos(rad)) * borderHeight;
   function fitView() {
-    setZoom(sheet || !selectedItem ? 1 : Math.min(12, Math.max(.05, Math.min((space[0] - 80) / rotatedWidth, (space[1] - 80) / rotatedHeight) / fit)));
+    setZoom(showSheet || !selectedItem ? 1 : Math.min(12, Math.max(.05, Math.min((space[0] - 80) / rotatedWidth, (space[1] - 80) / rotatedHeight) / fit)));
   }
-  const centerW = sheet ? 0 : rotatedWidth,
-    centerH = sheet ? 0 : rotatedHeight;
+  const centerW = showSheet ? 0 : rotatedWidth,
+    centerH = showSheet ? 0 : rotatedHeight;
   useEffect(() => {
     const el = stage.current;
     if (el) {
       el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
       el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
     }
-  }, [zoom, sheet, centerW, centerH]);
+  }, [zoom, showSheet, centerW, centerH, scale]);
   function trace(all = false) {
-    if (!selectedItem) return;
+    if (all ? !items.length : !selectedItem) return;
     run('Tracing exterior paths', async () => {
       const blob = await (await request('render', {
         ...doc,
@@ -124,7 +210,7 @@ function useStudioController() {
       })).blob();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = doc.name + (all ? '-A4-cutlines.svg' : '-cutline.svg');
+      a.download = doc.name + (all && doc.otherPages?.length ? '-page-' + ((doc.pageIndex ?? 0)+1) : '') + (all ? '-A4-cutlines.svg' : '-cutline.svg');
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     });
@@ -166,17 +252,23 @@ function useStudioController() {
       }
     });
   }
-  function change(p: Partial<Project>) {
+  function change(p: Partial<Project>, ids = selectedIds) {
     const next = project.safeParse({
       ...doc,
       id: doc.id || crypto.randomUUID(),
       ...p
     });
     if (!next.success) return setError('Check dimensions (1–500 mm), name and layer count (maximum 50).');
-    setPast([...past.slice(-59), doc]);
+    if (new Blob([JSON.stringify(next.data)]).size > 2097152)
+      return setError('This change exceeds the 2 MB project limit. Save and start a new project for more pages.');
+    const after = {doc:next.data,ids:ids.filter(id=>next.data.items.some(item=>item.id===id))};
+    setPast([...past.slice(-59), {before:{doc,ids:selectedIds},after}]);
     setFuture([]);
-    setProject(next.data);
+    setProject(after.doc);
+    setSelection(after.ids);
+    if (!after.ids.length) setBrush('Move');
     setError('');
+    return true;
   }
   function edit(v: Partial<Item>, a = selectedItem) {
     if (!a) return;
@@ -190,19 +282,30 @@ function useStudioController() {
       items: items.map(b => b === a ? next : b)
     });
   }
-  function undo() {
-    if (past.length) {
-      setFuture([doc, ...future]);
-      setProject(past.at(-1)!);
-      setPast(past.slice(0, -1));
+  function restore(snapshot:Snapshot) {
+    setProject(snapshot.doc);
+    setSelection(snapshot.ids);
+    setBrush('Move');
+    if (snapshot.doc.pageIndex!==doc.pageIndex || snapshot.doc.sheet!==sheet ||
+        !snapshot.ids.length || snapshot.ids.length>1) {
+      setFocused(false);
+      setZoom(1);
     }
+    setError('');
+  }
+  function undo() {
+    const entry = past.at(-1);
+    if (!entry) return;
+    setFuture([entry,...future]);
+    setPast(past.slice(0,-1));
+    restore(entry.before);
   }
   function redo() {
-    if (future.length) {
-      setPast([...past, doc]);
-      setProject(future[0]);
-      setFuture(future.slice(1));
-    }
+    const entry = future[0];
+    if (!entry) return;
+    setPast([...past,entry]);
+    setFuture(future.slice(1));
+    restore(entry.after);
   }
   function browse() {
     afterUpload.current = '';
@@ -219,49 +322,53 @@ function useStudioController() {
       ;
       return;
     }
+    if (p==='Mask' && selectedItem) setSelection([selectedItem.id]);
     setPanel(p);
   }
   function add(a: Item) {
-    if (items.length >= 50) return setError('This project already has 50 stickers.');
+    if (items.length >= 50) return setError('This page has 50 stickers. Add another page.');
     const next = sheet || items.length ? place(a, items, gap) : a;
     if (!next) return setError('No free space. Use Arrange to make room first.');
     setZoom(1);
-    change({
-      items: [...items, next],
-      sheet: sheet || !!items.length
-    });
-    selectItem(a.id);
+    if (!change({items:[...items,next],sheet:sheet || !!items.length},[a.id])) return;
+    setFocused(false);
     choose('Select');
+  }
+  function selectedArtwork() {
+    return items.filter(item=>selectedIds.includes(item.id));
   }
   function copySticker() {
     if (!selectedItem) return;
-    setClipboard({
-      ...selectedItem
-    });
+    setClipboard(selectedArtwork());
     setCopied(true);
+  }
+  function insertCopies(source:Item[]) {
+    if (!source.length) return;
+    const copies=source.map(item=>({...item,id:crypto.randomUUID()}));
+    const next=placeCopies(items,copies,gap);
+    if (!next) return setError('The whole selection needs more room. Add a page or reduce the selection.');
+    if (!change({items:next,sheet:true},copies.map(item=>item.id))) return;
+    setFocused(false);
+    choose('Select');
   }
   function pasteSticker() {
     if (!clipboard || busy || modal) return;
     setCopied(false);
-    add({
-      ...clipboard,
-      id: crypto.randomUUID(),
-      x: clipboard.x + 6,
-      y: clipboard.y + 6
-    });
+    insertCopies(clipboard);
   }
   function duplicate() {
-    if (selectedItem) add({
-      ...selectedItem,
-      id: crypto.randomUUID(),
-      x: selectedItem.x + 6,
-      y: selectedItem.y + 6
-    });
+    insertCopies(selectedArtwork());
   }
   function remove() {
-    if (selectedItem) change({
-      items: items.filter(a => a !== selectedItem)
-    });
+    if (!selectedItem) return;
+    const remaining=items.filter(item=>!selectedIds.includes(item.id));
+    if (change({items:remaining},[])) setFocused(false);
+  }
+  function moveSelection(dx:number,dy:number) {
+    if (!selectedIds.length || (!dx && !dy)) return;
+    const next = translateSelection(items,selectedIds,dx,dy,gap);
+    if (!next) return setError('Move blocked. Keep the selection inside the margins and clear of other stickers.');
+    change({items:next});
   }
   function layer(n: number) {
     const copy = items.slice();
@@ -291,21 +398,47 @@ function useStudioController() {
       if (action) open(action);
     });
   }
-  function save() {
-    run('Saving', async () => {
-      const d = {
-        ...doc,
-        id: doc.id || crypto.randomUUID()
-      };
-      await request('projects', d);
+  function persist(copy:boolean) {
+    run(copy?'Saving a copy':'Saving', async () => {
+      const d = copy ? {...doc,id:crypto.randomUUID(),name:copyName(doc.name)}
+        : doc.id ? doc : {...doc,id:crypto.randomUUID()};
+      const base=!copy && saved?.id===d.id ? revision.current : 0;
+      const response=await request('projects?base='+base+'&'+draft.saveParams(),d);
+      const result=await response.json();
+      revision.current=result.revision;
+      draft.reset();
       setProject(d);
       setSaved(d);
+      setRecovered(undefined);
+      if (copy) {
+        setPast([]);
+        setFuture([]);
+        open('');
+      }
     });
+  }
+  function save() { persist(false); }
+  function saveCopy() { persist(true); }
+  function copyName(name:string) {
+    return name.slice(0,73).replace(/[\uD800-\uDBFF]$/, '').trimEnd()+' (copy)';
   }
   function library() {
     run('Opening', async () => {
-      setProjects(await (await request('projects')).json());
+      const [projects,recovery]=await Promise.all([
+        request('projects').then(r=>r.json()),
+        request('drafts').then(r=>r.json())
+      ]);
+      setProjects(projects);
+      setDrafts(recovery.filter((entry:DraftEntry)=>entry.id!==draft.activeKey()));
+      setLibraryError(false);
       open('Open project');
+    });
+  }
+  function discardDraft(entry:DraftEntry) {
+    if(!window.confirm('Remove the recovery draft for “'+entry.name+'”? Saved projects and earlier versions will stay available.'))return;
+    run('Removing draft',async()=>{
+      await request('discard?id='+entry.id+'&seq='+entry.seq,{});
+      setDrafts(current=>current.filter(row=>row.id!==entry.id));
     });
   }
   function download(all: boolean, mode = 'single') {
@@ -317,7 +450,7 @@ function useStudioController() {
       })).blob();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = doc.name + (all ? '-A4' : mode === 'fourK' ? '-4K' : mode === 'hd' ? '-HD' : '') + '.png';
+      a.download = doc.name + (all && doc.otherPages?.length ? '-page-' + ((doc.pageIndex ?? 0)+1) : '') + (all ? '-A4' : mode === 'fourK' ? '-4K' : mode === 'hd' ? '-HD' : '') + '.png';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       open('');
@@ -325,13 +458,22 @@ function useStudioController() {
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (busy || e.defaultPrevented) return;
       if (e.key === 'Escape') {
-        open('');
+        if(modal) return open('');
+        if (focused) setFocused(false);
+        else if (sheet) selectItem('');
         choose('Select');
+        return;
       }
-      if (busy || modal || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (modal || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.target instanceof Element && e.target.closest('.page-bar')) {
+        if (['Delete','Backspace','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key) ||
+            ((e.ctrlKey || e.metaKey) && ['c','d','v'].includes(e.key.toLowerCase()))) return;
+      }
       if (e.ctrlKey || e.metaKey) {
         const action = ({
+          ...(sheet && items.length ? {a:selectAll} : {}),
           z: e.shiftKey ? redo : undo,
           y: redo,
           d: duplicate,
@@ -350,10 +492,8 @@ function useStudioController() {
       } else if (e.key === 'Delete') remove(); else if (sheet && selectedItem && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
         e.preventDefault();
         const d = e.shiftKey ? 5 : 1;
-        edit({
-          x: selectedItem.x + (e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0),
-          y: selectedItem.y + (e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0)
-        });
+        moveSelection(e.key==='ArrowLeft' ? -d : e.key==='ArrowRight' ? d : 0,
+          e.key==='ArrowUp' ? -d : e.key==='ArrowDown' ? d : 0);
       }
     }
     window.addEventListener('keydown', key);
@@ -361,25 +501,44 @@ function useStudioController() {
   });
   const nativePpi = selectedItem ? quality(selectedItem) : 0;
   const warning = items.some(a => quality(a) < ppi);
-  function loadProject(id: string) {
+  function canReplaceProject() {
+    return !dirty || window.confirm('Leave “'+doc.name+'”? Your changes will stay in a recovery draft.');
+  }
+  async function preserveCurrent() {
+    if (!await draft.flush()) throw Error('Could not keep a recovery draft. Save the current project before leaving.');
+  }
+  function loadProject(id: string, source:'projects'|'drafts'|'versions'='projects', version?:number) {
+    if (!canReplaceProject()) return;
     run('Loading', async () => {
-      const d = project.parse(await (await request('projects?id=' + id)).json());
-      for (const id of new Set(d.items.filter(a => a.region).map(a => a.asset.id))) {
-        const source = d.items.find(a => a.asset.id === id);
+      await preserveCurrent();
+      const response=await request(source+'?id='+id+(version!==undefined?'&version='+version:''));
+      const loaded=project.parse(await response.json());
+      const d=source==='projects'?loaded:{...loaded,id:crypto.randomUUID(),name:copyName(loaded.name)};
+      const scans = new Set<string>();
+      for (const source of d.items.filter(item=>item.region)) {
+        const id = source.asset.id;
+        const scan = source.scan ?? 'legacy';
+        const key = id + ':' + scan;
+        if (scans.has(key)) continue;
+        scans.add(key);
         const {
           boxes,
           paths
         } = await (await request('render', {
           ...d,
           mode: 'detect',
-          items: [source]
+          items: [{...source,scan}]
         })).json();
-        rememberRegions(id, boxes, paths);
+        rememberRegions(id, boxes, paths, scan);
       }
       setZoom(1);
-      selectItem('');
+      setFocused(false);
+      selectItem(d.items.at(-1)?.id ?? '');
+      draft.reset();
+      revision.current=source==='projects'?Number(response.headers.get('X-Revision')):0;
       setProject(d);
-      setSaved(d);
+      setSaved(source==='projects'?d:undefined);
+      setRecovered(source==='projects'?undefined:d);
       setPast([]);
       setFuture([]);
       choose('Select');
@@ -387,11 +546,23 @@ function useStudioController() {
     });
   }
   function startNew(sheetMode = false) {
+    if (!canReplaceProject()) return;
+    run('Starting project',async()=>{
+      await preserveCurrent();
+      draft.reset();
+      revision.current=0;
+      setRecovered(undefined);
+      resetDocument(sheetMode);
+    });
+  }
+  function resetDocument(sheetMode:boolean) {
+    setInspectorOpen(false);
     const blank: Project = {
       ...initial,
       sheet: sheetMode,
       name: sheetMode ? 'Untitled sticker sheet' : 'Untitled project'
     };
+    setFocused(false);
     setProject(blank);
     setSaved(undefined);
     setPast([]);
@@ -408,14 +579,12 @@ function useStudioController() {
     startNew(true);
   }
   function rename(name: string) {
-    setProject({
-      ...doc,
-      name
-    });
+    if (name.trim() && name.trim()!==doc.name) change({name:name.trim()});
   }
-  const status = doc === saved ? 'Saved locally' : doc === initial ? 'Local project' : 'Unsaved';
+  const status = draft.failed ? 'Draft failed' : doc===saved ? 'Saved locally'
+    : doc===recovered ? 'Opened copy' : dirty ? draft.status : 'Local project';
   return {
-    doc,
+    doc, goToPage, managePage, focusSticker, showSheet, moveSelection,
     change,
     edit,
     items,
@@ -424,10 +593,10 @@ function useStudioController() {
     ppi,
     selectedItem,
     selectedIndex,
-    panel,
+    panel, inspectorOpen, setInspectorOpen,
     choose,
     selectedIds,
-    selectItem,
+    selectItem, selectAll,
     zoom,
     setZoom,
     fitView,
@@ -467,7 +636,8 @@ function useStudioController() {
     loadProject,
     newProject,
     newSheet,
-    library,
+    library, drafts, discardDraft, libraryError, saveCopy,
+    draftFailed:draft.failed, retryDraft:()=>draft.flush(),
     save,
     rename,
     status,

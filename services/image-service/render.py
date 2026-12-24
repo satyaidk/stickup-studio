@@ -12,21 +12,29 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageOps, ImageFilter
 
 
-def cutout(item):
+def cutout(item, scans=None):
     image = Image.open(item['asset']['id'] + '.png').convert('RGBA')
     w, h = image.size
     alpha = image.getchannel('A')
     mask = alpha.copy()
     if item.get('region'):
-        mask = isolate(image, item['region'])
+        mode = item.get('scan', 'legacy')
+        key = (item['asset']['id'], mode)
+        if scans is not None and key not in scans:
+            scans[key] = regions(image, mode)
+        mask = isolate(image, item['region'], mode, scans[key] if scans is not None else None)
     elif item['remove']:
-        rgb = np.asarray(image)[:, :, :3]
+        # A hand-drawn extraction can have a different background from the sheet.
+        left, top, right, bottom = item['crop'] if item.get('localMask') else (0, 0, 0, 0)
+        x0, y0 = min(w-1, round(left*w)), min(h-1, round(top*h))
+        x1, y1 = max(x0+1, round(w*(1-right))), max(y0+1, round(h*(1-bottom)))
+        rgb = np.asarray(image)[y0:y1, x0:x1, :3]
         border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
         color = np.median(border, axis=0).astype(np.int16)
         near = np.max(np.abs(rgb.astype(np.int16) - color), axis=2) <= item['tolerance']
         _, labels = cv2.connectedComponents(near.astype('uint8'))
         touching = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
-        mask.paste(0, mask=Image.fromarray(np.isin(labels, touching[touching > 0])))
+        mask.paste(0, (x0, y0, x1, y1), Image.fromarray(np.isin(labels, touching[touching > 0])))
     for stroke in item['strokes']:
         region = Image.new('L', image.size)
         draw = ImageDraw.Draw(region)
@@ -42,14 +50,14 @@ def cutout(item):
     return image.crop((x, y, max(x+1, round(w*(1-right))), max(y+1, round(h*(1-bottom)))))
 
 
-def sticker(item, scale):
+def sticker(item, scale, scans=None):
     outer = item.get('outline', {})
     inner = round(item['border']*scale)
     pad = round((item['border']+outer.get('width', 0))*scale)
     width, height = [max(1, round(item[k]*scale)) for k in ('w', 'h')]
     if (width + height + 4*pad)**2 > 80_000_000:
         raise ValueError('Sticker too large')
-    art = enhance(cutout(item), item.get('enhance')).resize((width, height), Image.Resampling.LANCZOS)
+    art = enhance(cutout(item, scans), item.get('enhance')).resize((width, height), Image.Resampling.LANCZOS)
     if pad:
         art = ImageOps.expand(art, pad)
         alpha = np.array(art.getchannel('A'))
@@ -72,7 +80,9 @@ def sticker(item, scale):
     return art.rotate(-item['angle'], Image.Resampling.BICUBIC, expand=True)
 
 
-def render(doc, mode, output=None):
+def render(doc, mode, output=None, scans=None):
+    if scans is None:
+        scans = {}
     output = output or sys.stdout.buffer
     ppi = doc['ppi']
     scale = ppi / 25.4
@@ -81,7 +91,7 @@ def render(doc, mode, output=None):
         results = []
         for item in doc['items']:
             buffer = BytesIO()
-            render(dict(doc, items=[item]), 'preview', buffer)
+            render(dict(doc, items=[item]), 'preview', buffer, scans)
             results.append(base64.b64encode(buffer.getvalue()).decode('ascii'))
         print(json.dumps(results))
         return
@@ -105,7 +115,7 @@ def render(doc, mode, output=None):
         ppi = scale*25.4
     if mode == 'detect':
         with Image.open(first['asset']['id'] + '.png') as source:
-            mapping = regions(source)
+            mapping = regions(source, first.get('scan','auto'))
             paths = [[cv2.approxPolyDP(c, .6, True)[:, 0].tolist() for c in parts]
                      for parts in mapping.values()]
             print(json.dumps({'boxes': list(mapping), 'paths': paths}))
@@ -113,7 +123,7 @@ def render(doc, mode, output=None):
     if mode == 'sheetCut':
         groups = []
         for item in doc['items']:
-            art = sticker(item, scale)
+            art = sticker(item, scale, scans)
             groups.append(vector_group(art, scale, item.get('cut', {}).get('color', '#ff0088'),
                                        round(item['x']*scale-art.width/2),
                                        round(item['y']*scale-art.height/2), item['smooth']))
@@ -124,13 +134,13 @@ def render(doc, mode, output=None):
         fill=background['color'] if background['mode']=='solid' else (0,0,0,0)
         result = Image.new('RGBA', (round(210*scale), round(297*scale)), fill)
         for item in doc['items']:
-            art = sticker(item, scale)
+            art = sticker(item, scale, scans)
             result.alpha_composite(art, (round(item['x']*scale-art.width/2),
                                          round(item['y']*scale-art.height/2)))
     else:
         if mode == 'preview':
             scale = 850 / (max(first['w'], first['h'])+2*(first['border']+first.get('outline', {}).get('width', 0)))
-        result = sticker(first, scale)
+        result = sticker(first, scale, scans)
     if mode in ('hd', 'fourK') and max(result.size) != target:
         # Account for integer padding and rotation rounding.
         ratio = target/max(result.size)

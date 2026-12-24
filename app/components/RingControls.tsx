@@ -18,7 +18,7 @@ export function RingControls({name,color,width,max,onWidth,onColor}: Props) {
     </div>
     <div className="swatches">
       {['#ffffff','#161621','#ff4382','#ffb638','#6b4aff','#16b697'].map(value =>
-        <button title={name+' '+value} key={value} onClick={()=>onColor(value)}
+        <button aria-pressed={value===color} title={name+' '+value} key={value} onClick={()=>onColor(value)}
           style={{background:value}} className={value===color?'chosen':''}/>)}
     </div>
     <Field label={name+' thickness (mm)'} max={max} value={width} on={onWidth}/>

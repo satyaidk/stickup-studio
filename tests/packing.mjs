@@ -21,3 +21,16 @@ test('free placement stays put, page edges snap inside margin',()=>{
  assert.deepEqual(place(a,[],3),a)
  assert.equal(place({...a,x:0},[],3).x,35)
 })
+
+test('moving a set is atomic and respects fixed neighbors, borders and margins', async()=>{
+  const {translateSelection,placeCopies}=await import('../app/packing.ts')
+  const items=[30,70,110].map((x,id)=>({id:String(id),x,y:25,w:20,h:20,border:2,angle:0}))
+  const moved=translateSelection(items,['0','1'],5,0,3)
+  assert.deepEqual(moved.map(i=>i.x),[35,75,110])
+  assert.equal(moved[2],items[2])
+  assert.equal(translateSelection(items,['0','1'],14,0,3),undefined)
+  assert.equal(translateSelection(items,['0','1'],-14,0,3),undefined)
+  const copies=[{...items[0],id:'a'},{...items[0],id:'b',w:220}]
+  assert.equal(placeCopies(items,copies,3),undefined)
+  assert.deepEqual(items.map(i=>i.x),[30,70,110])
+})

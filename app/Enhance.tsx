@@ -39,7 +39,7 @@ export default function Enhance({
   const [scope, setScope] = useState<Scope>(selectedIds.length>1?'selection':'one');
   const [zoom, magnify] = useState(1);
   const body = JSON.stringify({
-    ...doc,
+    ...doc, otherPages:undefined, pageIndex:undefined,
     mode: 'compare',
     items: [{
       ...item,

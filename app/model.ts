@@ -30,6 +30,8 @@ export const item = z.object({
     noise: z.int().min(0).max(100),
     sharp: z.int().min(0).max(100)
   }).optional(),
+  scan: z.enum(['legacy','auto','detail','group']).optional(),
+  localMask: z.boolean().optional(),
   region: z.tuple([z.int(), z.int(), z.int(), z.int()]).optional(),
   cut: z.object({
     visible: z.boolean(),
@@ -47,20 +49,28 @@ export const item = z.object({
   })).max(500)
 });
 
-export const project = z.object({
-  version: z.literal(1),
-  id: z.uuid(),
-  name: z.string().trim().min(1).max(80),
-  sheet: z.boolean(),
+const page = z.object({
   background: z.object({
     mode: z.enum(['transparent', 'solid']),
     color: z.string().regex(/^#[\da-f]{6}$/i)
   }).optional(),
   gap: z.number().min(0).max(20).optional(),
-  ppi: z.int().min(72).max(600),
+
   items: z.array(item).max(50)
 });
 
+// Active artwork remains at the original location for version-one projects.
+export const project = page.extend({
+  version: z.literal(1),
+  id: z.uuid(),
+  name: z.string().trim().min(1).max(80),
+  sheet: z.boolean(),
+  ppi: z.int().min(72).max(600),
+  otherPages: z.array(page).optional(),
+  pageIndex: z.int().nonnegative().optional()
+}).refine(d => (d.pageIndex ?? 0) <= (d.otherPages?.length ?? 0))
+
+export type SheetPage = z.infer<typeof page>
 export type Item = z.infer<typeof item>;
 
 export type Project = z.infer<typeof project>;

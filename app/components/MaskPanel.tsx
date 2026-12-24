@@ -23,7 +23,7 @@ export function MaskPanel() {
       tolerance: Math.round(v)
     })} />
     <div className="row">{(['Move', 'Erase', 'Restore'] as const).map(t =>
-      <button key={t} className={tool === t ? 'active' : ''} onClick={() => {
+      <button aria-pressed={tool===t} key={t} className={tool === t ? 'active' : ''} onClick={() => {
         setBrush(t);
         setOriginal(false);
       }}>{t}</button>)}</div>

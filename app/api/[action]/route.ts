@@ -10,8 +10,30 @@ function database(){
  mkdirSync(dir,{recursive:true})
  const db=new DatabaseSync(resolve(dir,'studio.db'))
  db.exec('CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,name TEXT,doc TEXT)')
+ db.exec(`
+   CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY, seq INTEGER NOT NULL, updated INTEGER NOT NULL, doc TEXT);
+   CREATE TABLE IF NOT EXISTS versions(id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, archived INTEGER NOT NULL, doc TEXT NOT NULL);
+   CREATE INDEX IF NOT EXISTS project_versions ON versions(project,id);
+ `)
  return db
 }
+function sequence(url:URL,key='seq'){
+ const value=url.searchParams.get(key)
+ if(!value || !/^\d+$/.test(value)) throw Error('Missing sequence')
+ return z.int().nonnegative().parse(Number(value))
+}
+
+// A null payload is a watermark. A delayed older request cannot revive a cleared draft.
+function storeDraft(db:DatabaseSync,id:string,seq:number,doc:string|null){
+ return db.prepare(`INSERT INTO drafts VALUES (?,?,?,?)
+   ON CONFLICT(id) DO UPDATE SET seq=excluded.seq,updated=excluded.updated,doc=excluded.doc
+   WHERE drafts.seq < excluded.seq`).run(id,seq,Date.now(),doc)
+}
+function current(db:DatabaseSync,id:string){
+ return db.prepare(`SELECT doc,COALESCE((SELECT MAX(id) FROM versions WHERE project=projects.id),0) AS revision
+   FROM projects WHERE id=?`).get(id)
+}
+
 function error(error:string){return Response.json({error},{status:400})}
 function png(bytes:Buffer){return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'image/png'}})}
 function processImage(action:string,input:string){
@@ -24,10 +46,27 @@ export async function GET(req:Request){
  try{
  if(id)z.uuid().parse(id)
  if(url.pathname.endsWith('/assets')&&id)return png(readFileSync(resolve(dir,id+'.png')))
- if(!url.pathname.endsWith('/projects'))return error('Unknown route')
+ const action=url.pathname.split('/').pop()
+ if(!['projects','drafts','versions'].includes(action??''))return error('Unknown route')
  const db=database()
  try{
- return Response.json(id?JSON.parse(String(db.prepare('SELECT doc FROM projects WHERE id=?').get(id)?.doc)):db.prepare('SELECT id,name FROM projects ORDER BY rowid DESC').all())
+   if(action==='drafts'){
+     if(!id)return Response.json(db.prepare(`SELECT id,seq,updated,json_extract(doc,'$.name') AS name,
+       1+COALESCE(json_array_length(doc,'$.otherPages'),0) AS pages FROM drafts
+       WHERE doc IS NOT NULL ORDER BY updated DESC`).all())
+     const row=db.prepare('SELECT doc FROM drafts WHERE id=? AND doc IS NOT NULL').get(id)
+     return row?Response.json(JSON.parse(String(row.doc))):error('Draft unavailable')
+   }
+   if(action==='versions'){
+     if(!id)return error('Choose a project')
+     if(!url.searchParams.has('version'))return Response.json(db.prepare(`SELECT id,archived,json_extract(doc,'$.name') AS name,
+       1+COALESCE(json_array_length(doc,'$.otherPages'),0) AS pages FROM versions WHERE project=? ORDER BY id DESC`).all(id))
+     const row=db.prepare('SELECT doc FROM versions WHERE project=? AND id=?').get(id,sequence(url,'version'))
+     return row?Response.json(JSON.parse(String(row.doc))):error('Version unavailable')
+   }
+   if(!id)return Response.json(db.prepare('SELECT id,name FROM projects ORDER BY rowid DESC').all())
+   const row=current(db,id)
+   return row?Response.json(JSON.parse(String(row.doc)),{headers:{'X-Revision':String(row.revision)}}):error('Project unavailable')
  }finally{db.close()}
  }catch{return error('File or project unavailable')}
 }
@@ -46,11 +85,41 @@ export async function POST(req:Request){
  try{return Response.json(asset.parse({id,bytes:body.length,...JSON.parse(processImage('upload',id).toString())}))}
  catch{unlinkSync(path);return error('Use a valid RGB, grayscale or palette PNG, JPEG or WebP up to 16 MP and 8000 px per side. Check Python setup.')}
  }
- const raw=JSON.parse(body.toString()),doc=project.parse(raw)
+ const raw=JSON.parse(body.toString())
+ if(action==='drafts'||action==='discard'||action==='clear'){
+   const id=z.uuid().parse(url.searchParams.get('id')),seq=sequence(url)
+   const json=action==='drafts'?JSON.stringify(project.parse(raw)):null
+   const db=database()
+   try{
+     if(action==='discard'){
+       const result=db.prepare('UPDATE drafts SET doc=NULL WHERE id=? AND seq=? AND doc IS NOT NULL').run(id,seq)
+       if(!result.changes)return error('Draft has changed. Reopen the library before removing it.')
+       return Response.json({discarded:true})
+     }
+     const result=storeDraft(db,id,seq,json)
+     return Response.json({written:!!result.changes})
+   }finally{db.close()}
+ }
+ const doc=project.parse(raw)
  if(action==='projects'){
- const db=database()
- try{db.prepare('INSERT OR REPLACE INTO projects VALUES (?,?,?)').run(doc.id,doc.name,JSON.stringify(doc))}finally{db.close()}
- return Response.json({id:doc.id})
+   const db=database()
+   try{
+     db.exec('BEGIN IMMEDIATE')
+     const previous=current(db,doc.id)
+     if(url.searchParams.has('base') && sequence(url,'base')!==Number(previous?.revision??0)){
+       return Response.json({error:'A newer save exists. Use Save a copy in Open project to keep your edits.'},{status:409})
+     }
+     const json=JSON.stringify(doc)
+     let revision=Number(previous?.revision??0)
+     if(previous && previous.doc!==json){
+       revision=Number(db.prepare('INSERT INTO versions(project,archived,doc) VALUES (?,?,?)')
+         .run(doc.id,Date.now(),previous.doc).lastInsertRowid)
+     }
+     db.prepare('INSERT OR REPLACE INTO projects VALUES (?,?,?)').run(doc.id,doc.name,json)
+     if(url.searchParams.has('draft'))storeDraft(db,z.uuid().parse(url.searchParams.get('draft')),sequence(url),null)
+     db.exec('COMMIT')
+     return Response.json({id:doc.id,revision})
+   }finally{db.close()}
  }
  if(action==='render'&&doc.items.length){
  const mode=z.enum(['single','hd','fourK','compare','sheet','preview','previews','detect','cutline','sheetCut']).parse(raw.mode)
@@ -60,7 +129,9 @@ export async function POST(req:Request){
  if(mode==='cutline'||mode==='sheetCut')return new Response(result.toString(),{headers:{'Content-Type':'image/svg+xml','Content-Disposition':'attachment; filename="cutline.svg"'}})
  return png(result)
  }
- }catch{return error('Check project values, source files and output dimensions (40 MP maximum).')}
+ }catch{
+ if(action==='projects'||action==='drafts'||action==='clear'||action==='discard')return error('Local write failed. Check project data and available storage.')
+ return error('Check project values, source files and output dimensions (40 MP maximum).')}
  return error('Unknown action')
 }
 

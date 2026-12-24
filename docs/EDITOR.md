@@ -34,3 +34,27 @@ curves.py computes Euclidean offsets from alpha and smooths the distance field b
 
 ## Sticker actions and exact size
 Click or press Enter for the quick toolbar. Right-click, Shift+F10 or More actions opens the expanded menu. See components/StickerActions.tsx, Canvas.tsx, Surface.tsx and editor.tsx. The clipboard is local to the editor tab. CustomSize.tsx uses sizing.ts to subtract fixed borders before proportional scaling. Finished size includes transparent padding and is measured before rotation. Placement checks use rotated bounds. Reference https://www.canva.com/help/add-elements/
+
+## A4 pages and extraction
+Choose A4 sheet in the editor. Add page inserts a blank sheet after the current one, inheriting spacing and background. New A4 project in the header starts a separate project. Pages shows or hides a thumbnail strip. Select a thumbnail to edit it, or use the arrows beside the page number. The plus at the end appends a sheet.
+
+Select the page count or Manage sheet pages to duplicate, move or delete pages. The trash icon on each thumbnail deletes that page. Delete on a focused thumbnail targets the page, and Ctrl+D or Cmd+D duplicates it. Nonempty pages require confirmation. The last page stays in the document. Undo and Redo include page edits. The thumbnail strip is a layout reference using source crops, not a color or effects proof. Page interaction reference [Canva page management](https://www.canva.com/help/manage-pages/).
+
+Save keeps all pages in one project. The target PPI applies across pages. Sticker edits, selection and layout operate on the current page. Export offers the active page PNG or cutlines separately from selected artwork. Switch pages for another export.
+
+In Extract, start with Separate stickers. Try Find faint or small details for pale ink, or Join nearby pieces for fragmented lettering. Choose a contour or use the list. Clear Include in batch for unwanted regions. The single action applies one design. Batch extraction replaces the source and lays out that page again, inserting more sheets when necessary. Switch scan mode before excluding designs, as a new scan resets the selection. For merged designs, draw a box and open Exact crop in pixels. Turn off background isolation to keep the full rectangle. The source file is preserved.
+
+## Phase 1 selection and history
+On a sheet, Shift-click or use the Layers checkboxes to extend the selection. Ctrl+A or Cmd+A selects the page artwork when editing the canvas. Drag the selection together or nudge with arrow keys (1 mm, or 5 mm with Shift). A blocked move leaves the whole set unchanged. Click blank paper or press Escape to deselect. Page export remains available. Keyboard commands leave inputs and page navigation controls alone.
+
+Use Copy, Duplicate or Delete on a selection. Blank pages offer Paste after copying. Copies retain relative placement when space permits. The placement fallback may arrange copies separately to fit. A failed placement adds nothing. Edit only sticker returns to individual settings. Crop and mask are single-object actions.
+
+Single focuses one sticker in an A4 project. Back to A4 returns to the page. The page bar stays available and the view changes do not consume Undo. Rename commits on blur or Enter. Escape cancels a name draft. History retains the document and selected IDs before and after an edit, including which sheet was edited.
+
+## Phase 1 local drafts and versions
+
+After a committed edit, wait for Draft saved in the header. Autosave targets a separate recovery draft on this installation, usually after 800 ms of inactivity. While editing continuously it attempts a write about every four seconds. A refresh before the first acknowledgment or a crash during a write can lose recent edits. Temporary gestures, uncommitted input and open dialog settings are not project edits. A failed draft shows a retry action. Switching projects with unsaved edits requires a successful recovery write.
+
+Open project lists recovery drafts separately from manual saves. Review recovery drafts is also offered on startup when drafts exist. Open a draft to work on a copy and save it explicitly when ready. The original draft remains available until removed using its trash button and confirmation. Save (Ctrl+S or Cmd+S) updates the current saved project and clears its active editing draft. History beside a project opens earlier saves as independent copies. The displayed archive time is when an older save was superseded. Save a copy in Open project switches to a separate saved project with fresh undo history. This also resolves a two-tab save conflict.
+
+These records reference the installation's local artwork. They do not replace a backup of the SQLite database and asset files. Earlier saves currently have no automatic expiration.

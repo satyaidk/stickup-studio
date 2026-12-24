@@ -11,7 +11,7 @@ export default function Surface({
   doc,
   i,
   scale,
-  marked,
+  marked, group, offset, previewMove, moveSelection,
   selected,
   select,
   actions,
@@ -25,6 +25,10 @@ export default function Surface({
   i: Item;
   scale: number;
   marked: boolean;
+  group:boolean;
+  offset?:{dx:number,dy:number};
+  previewMove:(offset?:{id:string,dx:number,dy:number})=>void;
+  moveSelection:(dx:number,dy:number)=>void;
   selected: boolean;
   select: (additive?:boolean) => void;
   actions: (expanded:boolean,x:number,y:number)=>void;
@@ -53,12 +57,12 @@ export default function Surface({
   const key = JSON.stringify(settings);
   const base = '/api/assets?id=' + i.asset.id;
   const [l, t, right, bottom] = i.crop;
-  const shape = i.region && shapes.get(i.asset.id + ':' + i.region);
+  const shape = i.region && shapes.get(i.asset.id + ':' + (i.scan ?? 'legacy') + ':' + i.region);
   const exact = shape && i.region && Math.abs(l * i.asset.w - i.region[0]) < .01 && Math.abs(t * i.asset.h - i.region[1]) < .01 && Math.abs((1 - l - right) * i.asset.w - i.region[2]) < .01 && Math.abs((1 - t - bottom) * i.asset.h - i.region[3]) < .01;
   const fast = exact && !i.enhance && !i.strokes.length && !i.border && !i.outline?.width && !i.cut?.visible;
   const edited = !fast && (!!i.enhance || !!i.region || !!i.cut?.visible || i.remove || i.border || i.outline?.width || i.strokes.length || i.crop.some(Boolean));
   const data = JSON.stringify({
-    ...doc,
+    ...doc, otherPages:undefined, pageIndex:undefined,
     items: [{
       ...i,
       x: 0,
@@ -116,18 +120,19 @@ export default function Surface({
       }]
     });
   }
-  return <div role="button" tabIndex={0} aria-label={'Select sticker ' + id.slice(0, 4)} className={'object ' + (selected ? 'selected ' : marked ? 'marked ' : '') + (draft && doc.sheet && !fits(draft, doc.items, doc.gap ?? 3) ? 'blocked' : '')} style={{
+  return <div role="button" aria-pressed={marked} tabIndex={0} aria-label={'Select sticker ' + id.slice(0, 4)} className={'object ' + (selected ? 'selected ' : marked ? 'marked ' : '') + (draft && !group && doc.sheet && !fits(draft, doc.items, doc.gap ?? 3) ? 'blocked' : '')} style={{
     width,
     height,
-    left: doc.sheet ? a.x * scale : '50%',
-    top: doc.sheet ? a.y * scale : '50%',
+    left: doc.sheet ? (a.x+(offset?.dx??0)) * scale : '50%',
+    top: doc.sheet ? (a.y+(offset?.dy??0)) * scale : '50%',
     transform: 'translate(-50%,-50%) rotate(' + a.angle + 'deg)',
     cursor: brush ? 'crosshair' : doc.sheet ? 'move' : 'default'
   }} onContextMenu={e=>{
     e.preventDefault()
     actions(true,e.clientX,e.clientY)
   }} onKeyDown={e => {
-    if (e.key === 'Enter' || (e.shiftKey&&e.key==='F10')) {
+    if (e.key === ' ') {e.preventDefault(); select(e.shiftKey); return}
+      if (e.key === 'Enter' || (e.shiftKey&&e.key==='F10')) {
       e.preventDefault()
       const box=e.currentTarget.getBoundingClientRect()
       if(e.key==='Enter'&&e.shiftKey)select(true)
@@ -140,7 +145,7 @@ export default function Surface({
       select(true)
       return
     }
-    if (!selected) select()
+    if (!selected && (!group || tool!=='Move')) select()
     e.currentTarget.setPointerCapture(e.pointerId);
     const rect = e.currentTarget.getBoundingClientRect();
     drag.current = {
@@ -163,6 +168,9 @@ export default function Surface({
       set({ ...i, angle: rotation(angle, current - start, e.shiftKey) });
     } else if (d.handle) {
       set(resize(i, d.handle, dx, dy, doc.sheet));
+    } else if (doc.sheet && group) {
+      previewMove({id,dx,dy});
+      set({...i,x:x+dx,y:y+dy});
     } else if (doc.sheet) set({
       ...i,
       x: Math.max(0, Math.min(210, x + dx)),
@@ -170,13 +178,17 @@ export default function Surface({
     });
   }} onPointerCancel={() => {
     drag.current = null;
+    previewMove();
     set(undefined);
   }} onPointerUp={e => {
     const start=drag.current
     drag.current = null;
     if(start&&!start.handle&&tool==='Move'&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<4){
       actions(false,e.clientX,e.clientY)
+    }else if (draft && group && start && !start.handle && tool==='Move') {
+      moveSelection(draft.x-x,draft.y-y);
     }else if (draft) update(draft);
+    previewMove();
     set(undefined);
   }}>
     {exact && (fast || !preview) && !original ? shape.map((path, n) =>
@@ -197,7 +209,7 @@ export default function Surface({
           top: -100 * t / (1 - t - bottom) + '%'
         }} />
       </div>) : <img draggable={false} alt="Sticker artwork" src={original || !edited ? base : preview || base} />}
-    {selected && !brush && <Handles angle={a.angle} compact={!draft || draft.angle === angle}
+    {selected && !group && !brush && <Handles angle={a.angle} compact={!draft || draft.angle === angle}
       below={doc.sheet && i.y * scale < height / 2 + 40} />}
     {draft && (draft.w !== i.w || draft.h !== i.h) &&
       <span className="dimension">{a.w.toFixed(1)} ? {a.h.toFixed(1)} mm</span>}

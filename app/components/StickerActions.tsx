@@ -6,8 +6,8 @@ import './sticker-actions.css'
 export type Anchor={id:string,x:number,y:number,expanded:boolean}
 
 export function StickerActions({anchor,show}:{anchor:Anchor,show:(value?:Anchor)=>void}){
-  const {selectedItem,selectedIndex,items,stage,duplicate,remove,copySticker,pasteSticker,clipboard,
-         open,edit,choose,layer,modal,busy,tool}=useEditor()
+  const {selectedItem,selectedIds,selectedIndex,items,stage,duplicate,remove,copySticker,pasteSticker,clipboard,
+         open,edit,choose,layer,modal,busy,tool,setInspectorOpen}=useEditor()
   const ref=useRef<HTMLDivElement>(null)
   const expanded=anchor.expanded
   const active=selectedItem?.id===anchor.id&&!busy&&!modal&&tool==='Move'
@@ -64,19 +64,20 @@ export function StickerActions({anchor,show}:{anchor:Anchor,show:(value?:Anchor)
     {title:'Paste',Icon:ClipboardPaste,run:pasteSticker,shortcut:'Ctrl+V',disabled:!clipboard,extra:true},
     {title:'Duplicate',Icon:CopyPlus,run:duplicate,shortcut:'Ctrl+D'},
     {title:'Crop',Icon:Crop,run:()=>choose('Crop')},
-    {title:'Border and outline',Icon:ScanLine,run:()=>choose('Outline'),extra:true},
+    {title:'Border and outline',Icon:ScanLine,run:()=>{choose('Outline');setInspectorOpen(true)},extra:true},
     {title:'Enhance',Icon:Sparkles,run:()=>choose('Enhance'),extra:true},
     {title:'Rotate 90°',Icon:RotateCw,run:()=>edit({angle:(selectedItem.angle+90)%360}),extra:true},
     {title:'Bring forward',Icon:ArrowUp,run:()=>layer(selectedIndex+1),disabled:selectedIndex===items.length-1,extra:true},
     {title:'Send backward',Icon:ArrowDown,run:()=>layer(selectedIndex-1),disabled:selectedIndex===0,extra:true},
-    {title:'Export',Icon:Download,run:()=>open('Export PNG'),extra:true},
+    {title:'Export',Icon:Download,run:()=>open('Export artwork'),extra:true},
     {title:'Delete',Icon:Trash2,run:remove,shortcut:'Del'}
   ]
   return <div ref={ref} className={'sticker-actions '+(expanded?'expanded':'quick')} role={expanded?'menu':'toolbar'}
-    aria-label={'Sticker '+(selectedIndex+1)+' actions'} onContextMenu={e=>e.preventDefault()}>
-    {expanded&&<small>Sticker {selectedIndex+1} · {selectedItem.w.toFixed(1)} × {selectedItem.h.toFixed(1)} mm art</small>}
-    {actions.filter(a=>expanded||!a.extra).map(({title,Icon,run,shortcut,disabled})=>
-      <button key={title} role={expanded?'menuitem':undefined} title={title} aria-label={title} disabled={disabled}
+    aria-label={selectedIds.length>1 ? 'Selection actions' : 'Sticker '+(selectedIndex+1)+' actions'} onContextMenu={e=>e.preventDefault()}>
+    {expanded&&<small>{selectedIds.length>1 ? selectedIds.length+' stickers selected' :
+      'Sticker '+(selectedIndex+1)+' · '+selectedItem.w.toFixed(1)+' × '+selectedItem.h.toFixed(1)+' mm art'}</small>}
+    {actions.filter(a=>(expanded||!a.extra) && (selectedIds.length===1 || ['Copy','Paste','Duplicate','Delete','Border and outline','Enhance'].includes(a.title))).map(({title,Icon,run,shortcut,disabled})=>
+      <button key={title} role={expanded?'menuitem':undefined} title={title} aria-label={selectedIds.length>1 && ['Delete','Duplicate','Copy'].includes(title)?title+' '+selectedIds.length+' stickers':title} disabled={disabled}
         onClick={()=>{show(undefined);run()}}>
         <Icon/>{(expanded||title==='Custom size')&&title}
         {expanded&&shortcut&&<kbd>{shortcut}</kbd>}

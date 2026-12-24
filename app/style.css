@@ -25,7 +25,7 @@ nav,aside,article,.empty,.placeholder{flex-direction:column}
 nav{padding:18px 8px;gap:8px;border-right:1px solid var(--line);overflow:auto}
 nav button{flex-direction:column;width:66px;height:64px;font-size:11px;color:#58596c}
 nav .lucide{width:22px;height:22px}
-section{min-width:0;display:grid;grid-template-rows:70px minmax(0,1fr) 40px;background:radial-gradient(#dad9e7 .9px,transparent 1px) center/20px 20px,#f6f6fc}
+.workspace{min-width:0;display:grid;grid-template-rows:70px minmax(0,1fr) 40px;background:radial-gradient(#dad9e7 .9px,transparent 1px) center/20px 20px,#f6f6fc}
 .toolbar,.row{justify-content:space-between}
 .mode,.toolbar>.flex{background:white;padding:4px;border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 5px #23224508}
 .mode button{padding:8px 15px}
@@ -65,8 +65,6 @@ article input[type=number],.wide{width:100%;display:block;margin-top:5px}
 [role=dialog] p,li{margin:16px 0}
 .warning{color:#a84d08}
 .alert{position:fixed;bottom:40px;left:10%;max-width:80%;z-index:20;background:#352d45;color:white;padding:16px}
-@media(max-width:950px){main{grid-template-columns:74px 1fr 240px}header small,.divider{display:none}header{gap:2px;padding:0 8px}.toolbar{padding:0 6px}.mode button{padding:8px}header strong{font-size:0;padding:0}.name{width:125px}}
-@media(max-width:760px){main{display:flex;flex-direction:column;overflow:auto}header,nav{flex:none;flex-direction:row;overflow:auto;padding:6px}nav button{height:48px;flex:1}section{flex:none;height:660px}aside{overflow:visible}footer{padding:0 6px;gap:8px}.empty{padding:16px}.mode svg{display:none}}
 
 .board{margin:auto;display:grid;place-items:center;flex:none;min-width:100%;min-height:100%}
 .board .transparent{background:repeating-conic-gradient(#fff 0 25%,#e4e5ef 25% 50%) 0/24px 24px}
@@ -113,7 +111,6 @@ input[type=checkbox]{accent-color:var(--purple)}
 .comparison span{position:absolute;top:0;bottom:0;width:2px;background:white;box-shadow:0 0 4px #140a34}
 .comparison input{position:absolute;inset:0;height:100%;margin:0;opacity:0;cursor:ew-resize}
 .instructions .pair button{padding:8px 4px;margin:0}
-@media(max-height:820px){nav{gap:2px;padding-top:8px}nav button{height:55px;gap:4px}}
 
 .object i.n,.object i.s,.marquee i.n,.marquee i.s{left:50%;transform:translate(-50%,-50%);cursor:ns-resize;width:18px;height:9px}
 .object i.e,.object i.w,.marquee i.e,.marquee i.w{top:50%;transform:translate(-50%,-50%);cursor:ew-resize;height:18px;width:9px}

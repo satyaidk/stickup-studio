@@ -10,3 +10,6 @@ __pycache__/
 # Local frontend skill and temporary installer clone
 /.agents/skills/design-taste-frontend/
 /codex-skills/
+
+# Temporary route integration test output
+/test-??????/

@@ -7,7 +7,7 @@ export function ScopePicker({value, onChange}: {value: Scope, onChange: (scope: 
     <select value={value} onChange={event => onChange(event.target.value as Scope)}>
       <option value="one">Current sticker · {selectedIndex + 1}</option>
       <option value="selection">Selection · {selectedIds.length}</option>
-      <option value="all">All stickers · {items.length}</option>
+      <option value="all">All on this page · {items.length}</option>
     </select>
   </label>
 }

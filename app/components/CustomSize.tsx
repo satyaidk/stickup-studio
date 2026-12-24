@@ -46,7 +46,7 @@ export function CustomSize({item}:{item:Item}){
       </div>
       <div className="size-fields">
         {(['w','h'] as const).map(axis=><label key={axis}>{axis==='w'?'Width':'Height'}
-          <input autoFocus={axis==='w'} type="number" required step="any"
+          <input data-initial-focus={axis==='w'} type="number" required step="any"
             onFocus={e=>e.target.select()} onChange={e=>update(axis,e.target.value)}
             value={typing?.axis===axis?typing.text:rounded((size[axis]+allowance)/unit)}/>
         </label>)}

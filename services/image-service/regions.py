@@ -5,7 +5,88 @@ import numpy as np
 from PIL import Image
 
 
-def regions(image):
+def scan_mask(rgba, mode):
+    """Estimate a gently changing paper color without expanding the artwork."""
+    h, w = rgba.shape[:2]
+    alpha = rgba[:, :, 3]
+    if np.mean(alpha < 16) > .02:
+        return (alpha > 5).astype(np.uint8)
+    rgb = np.ascontiguousarray(rgba[:, :, :3])
+    # Fit the border in small strips. Median samples reject sparse ink, and
+    # refitting with inliers keeps a design touching one edge from tinting paper.
+    points, colors = [], []
+    for strip, horizontal, side in ((rgb[0], True, 0), (rgb[-1], True, 1),
+                                    (rgb[:, 0], False, 0), (rgb[:, -1], False, 1)):
+        for k, part in enumerate(np.array_split(strip, min(32, len(strip)))):
+            t = (k + .5) / min(32, len(strip))
+            points.append([1, t, side] if horizontal else [1, side, t])
+            colors.append(np.median(part, axis=0))
+    coords, samples = np.asarray(points), np.asarray(colors)
+    keep = np.ones(len(samples), bool)
+    for _ in range(3):
+        fit = np.linalg.lstsq(coords[keep], samples[keep], rcond=None)[0]
+        error = np.abs(samples - coords @ fit).max(axis=1)
+        keep = error <= max(5, np.median(error)*2.5)
+    if np.ptp(coords @ fit, axis=0).max() > 85:
+        fit[:] = [np.median(samples, axis=0), np.zeros(3), np.zeros(3)]
+    # Bound intermediate memory for full-resolution scans.
+    delta = np.zeros((h, w), np.uint8)
+    xs = np.linspace(0, 1, w, dtype=np.float32)
+    ys = np.linspace(0, 1, h, dtype=np.float32)
+    for channel, (base, dx, dy) in enumerate(fit.T):
+        paper = np.clip((base + dx*xs)[None, :] + (dy*ys)[:, None], 0, 255)
+        cv2.max(delta, cv2.absdiff(rgb[:, :, channel], np.rint(paper).astype(np.uint8)), dst=delta)
+    edge = np.concatenate((delta[0], delta[-1], delta[:, 0], delta[:, -1]))
+    noise = np.median(edge)
+    threshold = min(42, max(9 if mode == 'detail' else 16, noise * 3 + 4))
+    return ((delta > threshold) & (alpha > 5)).astype(np.uint8)
+
+
+def regions(image, mode='auto'):
+    if mode == 'legacy':
+        return legacy_regions(image)
+    rgba = np.asarray(image)
+    h, w = rgba.shape[:2]
+    mask = scan_mask(rgba, mode)
+    radius = max(1, round(min(w, h)/160))
+    if mode == 'group':
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*radius+1,)*2)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
+    # Keep narrow gutters intact by default. Only fill exterior contours,
+    # retaining printed white areas and the source's own transparent holes.
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    minimum = max(6, w*h*(.000012 if mode == 'detail' else .000055))
+    # Some printable templates have a thin rectangular frame enclosing all
+    # artwork. Remove only the frame component, never a full-bleed photograph.
+    for contour in contours:
+        x, y, cw, ch = cv2.boundingRect(contour)
+        if cw < .90*w or ch < .90*h or cv2.contourArea(contour) < .94*cw*ch:
+            continue
+        candidate = mask.copy()
+        seed = tuple(map(int, contour[0, 0]))
+        removed, _, _, _ = cv2.floodFill(candidate, None, seed, 0)
+        if removed > .08*w*h:
+            continue
+        inner, _ = cv2.findContours(candidate, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if sum(cv2.contourArea(c) >= minimum for c in inner) >= 2:
+            contours = inner
+            break
+    parts = sorted((c for c in contours if cv2.contourArea(c) >= minimum),
+                   key=cv2.contourArea, reverse=True)[:200]
+    # Read sheets from top to bottom, then left to right within a row.
+    boxes = sorted(((cv2.boundingRect(c), c) for c in parts), key=lambda pair:pair[0][1])
+    result = {}
+    while boxes:
+        top = boxes[0][0][1]
+        limit = top + boxes[0][0][3]*.45
+        row = [pair for pair in boxes if pair[0][1] < limit]
+        for box, contour in sorted(row, key=lambda pair:pair[0][0]):
+            result[box] = [contour]
+        boxes = boxes[len(row):]
+    return result
+
+
+def legacy_regions(image):
     rgba = np.asarray(image)
     h, w = rgba.shape[:2]
     alpha = rgba[:, :, 3]
@@ -48,8 +129,8 @@ def regions(image):
     return {box: parts for box, _, parts in groups}
 
 
-def isolate(image, box):
-    contour = regions(image).get(tuple(box))
+def isolate(image, box, mode='auto', mapping=None):
+    contour = (regions(image, mode) if mapping is None else mapping).get(tuple(box))
     if contour is None:
         raise ValueError('Region unavailable')
     mask = np.zeros((image.height, image.width), np.uint8)

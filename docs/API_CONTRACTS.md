@@ -4,3 +4,16 @@ Item = {id:uuid,asset:Asset,x,y,w,h,angle,crop:[left,top,right,bottom],border,co
 Detection also returns paths indexed by box, then component, then [x,y] source points. Optional gap in mm defaults to 3. sheetCut returns A4 SVG with translated paths for all objects.
 Optional Item.enhance = {noise,sharp} integer 0..100. POST render compare returns side-by-side PNG of current crop before and after filtering. hd and fourK set longest rotated sticker side to 1920 or 3840 px with adjusted PNG density. Print modes still use project PPI.
 Optional outline {width:0..10 mm,color:hex} outside printed border. Enhancement options add radius (0.5..2.5 px), deblur (0..100) and graphics (boolean). Selection is transient and ID based.
+
+## Page and scan extensions (version 1)
+The project root holds the active items, background and gap. Optional otherPages holds the remaining pages in order, each using those same three fields. Insert the active page at zero-based pageIndex to reconstruct the sequence. Defaults are an empty list and index zero. See app/model.ts and app/pages.ts. A page accepts up to 50 stickers. The existing 2 MiB request limit applies to the whole saved project. The browser omits inactive pages and pageIndex in render calls. Next owns SQLite and the original files.
+
+Detection uses the first item scan value (auto, detail, group or legacy). Regions use normalized source pixel coordinates after orientation correction. Existing region items without scan use the legacy isolator. New manual selections can set localMask to sample the crop boundary. Python processes pixels in services/image-service/regions.py and render.py. Detection returns up to 200 external contours. Extraction preserves printed interiors and source alpha. Physical size, borders, gaps and centers remain in millimeters.
+
+## Local draft and revision protocol
+
+Next owns SQLite. Existing projects and originals are kept intact. The first database access creates additional drafts and versions tables if absent. POST bodies for projects and drafts are version-one project JSON under the existing 2 MiB limit. Original images are referenced by asset ID. No Python worker changes.
+
+- GET /api/drafts lists nonempty snapshots. GET /api/drafts?id=UUID returns a document. POST /api/drafts?id=UUID&seq=N writes a validated draft if its sequence is newer than the stored one. IDs belong to an editing session. POST /api/clear with the same parameters and an empty JSON object invalidates a draft when undo returns to clean state. POST /api/discard uses an exact sequence check for confirmed removal.
+- GET /api/projects?id=UUID supplies X-Revision. POST /api/projects?base=N&draft=UUID&seq=N writes the project, archives the previous distinct snapshot and clears the retiring writer in one transaction. A stale base returns HTTP 409. Older clients omitting base still use unconditional save. Null draft payloads keep a sequence watermark against delayed requests.
+- GET /api/versions?id=PROJECT lists older snapshots, newest archive first. Add &version=NUMBER to retrieve that project's archived document. The editor assigns a new project ID on opening a draft or previous version. History and draft records remain local with no automatic pruning.

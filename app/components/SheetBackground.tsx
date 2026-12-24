@@ -18,7 +18,7 @@ export function SheetBackground() {
       <small>{background.mode === 'transparent' ? 'Transparent PNG' : 'Solid color'}</small>
     </div>
     <div className="mode">
-      <button className={background.mode === 'transparent' ? 'active' : ''} onClick={() => change({
+      <button aria-pressed={background.mode==='transparent'} className={background.mode === 'transparent' ? 'active' : ''} onClick={() => change({
         background: {
           ...background,
           mode: 'transparent'
@@ -26,7 +26,7 @@ export function SheetBackground() {
       })}>
         <Grid2X2 />Transparent
       </button>
-      <button className={background.mode === 'solid' ? 'active' : ''} onClick={() => change({
+      <button aria-pressed={background.mode==='solid'} className={background.mode === 'solid' ? 'active' : ''} onClick={() => change({
         background: {
           ...background,
           mode: 'solid'
@@ -47,7 +47,7 @@ export function SheetBackground() {
     </div>}
     <div className="swatches">
       {presets.map(color =>
-        <button key={color} title={color} aria-label={'Sheet background ' + color} className={background.mode === 'solid' && background.color === color ? 'chosen' : ''} style={{
+        <button key={color} aria-pressed={background.mode==='solid' && background.color===color} title={color} aria-label={'Sheet background ' + color} className={background.mode === 'solid' && background.color === color ? 'chosen' : ''} style={{
           background: color
         }} onClick={() => change({
           background: {

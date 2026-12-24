@@ -33,6 +33,33 @@ test('local route integration with SQLite and Python',async()=>{
  assert.deepEqual(readFileSync(temp+'/data/'+a.id+'.original'),png)
  const i={...createItem(a),remove:true,w:50,h:50}
  const doc={version:1,id:crypto.randomUUID(),name:'test',ppi:300,sheet:true,items:[i]}
+ // Autosaves are independent of the last explicit project save.
+ const key=crypto.randomUUID()
+ const write=(seq,d)=>api('drafts?id='+key+'&seq='+seq,d)
+ await api('projects',doc)
+ const changed={...doc,name:'Proof',otherPages:[{items:[i]}],pageIndex:1}
+ await write(2,changed)
+ await write(1,doc)
+ assert.deepEqual(await api('drafts?id='+key),changed)
+ assert.deepEqual(await api('projects?id='+doc.id),doc)
+ assert.equal((await api('drafts'))[0].pages,2)
+ await assert.rejects(write(3,{...doc,items:[{}]}))
+ assert.deepEqual(await api('drafts?id='+key),changed)
+ await api('projects?draft='+key+'&seq=4',changed)
+ await write(3,doc)
+ assert.deepEqual(await api('drafts'),[])
+ const versions=await api('versions?id='+doc.id)
+ assert.equal(versions.length,1)
+ assert.deepEqual(await api('versions?id='+doc.id+'&version='+versions[0].id),doc)
+ await api('projects',changed)
+ assert.equal((await api('versions?id='+doc.id)).length,1)
+ await assert.rejects(api('projects?base=0',doc))
+ assert.deepEqual(await api('projects?id='+doc.id),changed)
+ await write(5,doc)
+ await assert.rejects(api('discard?id='+key+'&seq=4',{}))
+ assert.equal((await api('drafts')).length,1)
+ await api('discard?id='+key+'&seq=5',{})
+ assert.deepEqual(await api('drafts'),[])
  const {boxes,paths}=await api('render',{...doc,mode:'detect'})
  assert.equal(boxes.length,1)
  assert.ok(paths[0][0].length>3)
@@ -60,6 +87,9 @@ test('local route integration with SQLite and Python',async()=>{
  doc.items=[enhanced]
  await api('projects',doc)
  assert.deepEqual(await api('projects?id='+doc.id),doc)
+ const book={...doc,sheet:true,pageIndex:1,otherPages:[{items:[i],gap:4}]}
+ await api('projects',book)
+ assert.deepEqual(await api('projects?id='+doc.id),book)
  doc.items=[i]
  for(const [mode,w,h] of [['single',591,591],['sheet',2480,3508],['preview',850,850]]){
  const out=await api('render',{...doc,mode})

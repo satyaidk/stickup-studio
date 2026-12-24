@@ -83,3 +83,55 @@ export function arrange(items: Item[], gap: number) {
   }
   return items.map(a => packed.find(b => b.id === a.id)!);
 }
+
+// Preserve the print scale when a batch needs more than one sheet.
+export function paginate(items:Item[], gap:number) {
+  const pages:Item[][] = [[]]
+  for (const item of items) {
+    let current = pages[pages.length-1]
+    let positioned = current.length < 50 ? place(item,current,gap,false) : undefined
+    if (!positioned) {
+      positioned = place(item,[],gap,false)
+      if (!positioned) return
+      current = []
+      pages.push(current)
+    }
+    current.push(positioned)
+  }
+  return pages
+}
+
+// A multi-selection moves as a rigid set. Reject collisions instead of
+// silently moving individual stickers away from their neighbors.
+export function translateSelection(items: Item[], ids: string[], dx:number, dy:number, gap:number) {
+  const selected = new Set(ids)
+  const moved = items.map(item=>selected.has(item.id)
+    ? {...item,x:item.x+dx,y:item.y+dy} : item)
+  return moved.every(item=>!selected.has(item.id) || fits(item,moved,gap)) ? moved : undefined
+}
+
+export function placeCopies(items:Item[], copies:Item[], gap:number) {
+  if (items.length + copies.length > 50) return
+  if (!items.length && copies.every(item=>fits(item,copies,gap))) return copies
+  if (copies.length>1) {
+    // Try one translation for the entire copied arrangement before packing
+    // individual copies into the remaining spaces.
+    const boxes=copies.map(bounds)
+    const left=Math.min(...boxes.map(b=>b.x-b.w/2))
+    const right=Math.max(...boxes.map(b=>b.x+b.w/2))
+    const top=Math.min(...boxes.map(b=>b.y-b.h/2))
+    const bottom=Math.max(...boxes.map(b=>b.y+b.h/2))
+    const envelope={...copies[0],x:(left+right)/2,y:(top+bottom)/2,
+      w:right-left,h:bottom-top,angle:0,border:0,outline:undefined}
+    const slot=place(envelope,items,gap)
+    if (slot) return [...items,...copies.map(item=>({...item,
+      x:item.x+(slot.x-envelope.x),y:item.y+(slot.y-envelope.y)}))]
+  }
+  const result = [...items]
+  for (const item of copies) {
+    const next = place({...item,x:item.x+6,y:item.y+6},result,gap)
+    if (!next) return
+    result.push(next)
+  }
+  return result
+}

@@ -36,3 +36,8 @@
 - Avoid logging uploaded image contents or personal metadata unnecessarily.
 - Add clear error handling and cancellation for processing jobs.
 
+
+## Phase 1 Chrome regressions
+Run npm.cmd run dev at repository root. With Chrome installed and Playwright resolvable from Node, run node tests/browser/editor.cjs in a second terminal. STUDIO_URL overrides the default http://127.0.0.1:3000 and CHROME_CHANNEL selects another installed Chromium channel. The script intercepts API calls and uses the welcome illustration for a synthetic upload. It tests frontend interactions separately from tests/routes.mjs, which exercises local storage and Python. Browser tests are separate from npm.cmd run check.
+
+After npm.cmd run build, run node tests/browser/recovery.cjs with Playwright resolvable and Chrome installed. It starts an isolated production server on a random localhost port using a temporary STUDIO_DATA folder. It covers recovery after reload, separate copies, version history, stale-tab conflicts, draft retry and project switch failures. tests/routes.mjs also tests sequencing and conditional discard.

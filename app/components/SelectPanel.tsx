@@ -14,9 +14,9 @@ export function SelectPanel() {
   } = useEditor();
   if (!selectedItem) return null;
   return <article>
-    <button className="wide" onClick={()=>open('Custom size')}><Scaling/>Custom sticker size</button>
-    <button className="primary" onClick={() => choose('Extract')}>
-      <Scissors />Extract from sheet</button>
+    <button className="primary" onClick={()=>open('Custom size')}><Scaling/>Custom sticker size</button>
+    <button className="wide" onClick={() => choose('Extract')}>
+      <Scissors />Extract stickers</button>
     <button className="wide" onClick={() => choose('Enhance')}>
       <Sparkles />{selectedItem.enhance ? 'Adjust enhancement' : 'Enhance print quality'}</button>
     <button className="wide" onClick={() => choose('Crop')}>

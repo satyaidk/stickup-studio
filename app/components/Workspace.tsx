@@ -1,4 +1,5 @@
 import { useEditor } from '../editor';
+import { PageBar } from './PageBar';
 import { Toolbar } from './Toolbar';
 import { Canvas } from './Canvas';
 import { StatusBar } from './StatusBar';
@@ -10,9 +11,9 @@ export function Workspace() {
     selectedItem,
     sheet
   } = useEditor();
-  return <section>
+  return <section className="workspace" aria-label="Sticker workspace">
     <Toolbar />
     <div className="stage" ref={stage}>{!selectedItem && !sheet ? <Welcome /> : <Canvas />}</div>
-    <StatusBar />
+    {sheet ? <PageBar /> : <StatusBar />}
   </section>;
 }

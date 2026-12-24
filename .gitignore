@@ -6,3 +6,7 @@ __pycache__/
 .pytest_cache/
 .env*
 .cache/
+
+# Local frontend skill and temporary installer clone
+/.agents/skills/design-taste-frontend/
+/codex-skills/

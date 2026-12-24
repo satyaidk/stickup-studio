@@ -1,4 +1,4 @@
-﻿# 2026-12-24 - M5
+# 2026-12-24 - M5
 Branch stage at 1b5ff9d with uncommitted editor, API, tests and docs changes. No commit or push made.
 apps/web/app/Selection.tsx handles extraction and visual crops. Surface.tsx has four corner handles, stable scaling and immediate polygon previews. packing.ts protects page margins, rotation, borders and spacing. model.ts, page.tsx, style.css and api/[action]/route.ts integrate the workflow. Python regions.py and render.py detect, mask and trace.
 Local development on Windows with Node 24, Python 3.11, Pillow, NumPy, OpenCV and pytest. From apps/web run npm.cmd run dev or npm.cmd run build then npm.cmd start. Browser http://127.0.0.1:3000. Optional STUDIO_DATA and STUDIO_PYTHON. SQLite and artwork under apps/web/data are local only.
@@ -31,3 +31,7 @@ Branch stage at 1b5ff9d, uncommitted work including StickerActions, CustomSize, 
 Moved the Next.js app, tests, npm manifests, and config files from apps/web to repository root. Moved apps/web/data intact to root data/ so SQLite projects, uploaded assets, and `.original` files remain available. Moved local ignored `.cache` and installed node_modules to root. Removed the empty apps directory and the old generated Next cache. Updated the image worker path in app/api/[action]/route.ts and root run instructions in AGENTS.md, CLAUDE.md, agent.md, ARCHITECTURE.md, and EDITOR.md.
 Verified from repository root: `npm.cmd run check` passed TypeScript, ESLint, and all 11 Node tests; `npm.cmd run build` passed; `python -m pytest services` passed 12 and skipped 1 opt-in test. Root local run command: `npm.cmd run dev`; production: `npm.cmd run build` then `npm.cmd start`.
 Current branch: stage at dc67bd7 before these uncommitted layout changes. No commit or push was made. Next: run `npm.cmd run dev` from root, open the local project library to confirm preserved projects, then commit the root layout change.
+
+## 2026-12-24 M5 tooling
+On stage at b7ba0fc, installed Leonxlnx/taste-skill bada7b7 by archive after clone timeout. Verified .agents/skills/design-taste-frontend/SKILL.md and 15 nested manifests. Copied codex-skills/skills/frontend-design (cd9f49a) to ~/.agents/skills/frontend-design and verified all seven file hashes. Removed the clean codex-skills/ clone after rechecking the installed files. Both skills are discoverable. Both docs modified and project skill untracked. No app, API or environment changes.
+Root npm.cmd run check passed types, lint and 11 tests. npm.cmd run build passed. python -m pytest services passed 12 with one skipped. Checks repeated after cleanup. Next review the project skill, start npm.cmd run dev with existing Node and Python dependencies, then check preserved projects in the library (data/).

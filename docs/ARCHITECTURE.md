@@ -1,5 +1,5 @@
 # Local architecture
-Next App Router serves the UI and validates commands. Node owns SQLite and immutable files under apps/web/data. Editor state uses mm and an ordered list with snapshot history. See decisions/001.md for offline adaptations.
+Next App Router serves the UI and validates commands from the repository root. Node owns SQLite and immutable files under root data/. The Python worker lives under services/image-service and receives image-processing requests from the Next API route. Editor state uses mm and an ordered list with snapshot history. See decisions/001.md for offline adaptations.
 ## 6. Image-processing pipeline
 
 ### 6.1 Upload validation

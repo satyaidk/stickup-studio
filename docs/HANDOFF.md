@@ -1,1 +1,120 @@
-New repository. Read decisions/001.md. Next scaffold, test upload, implement editor.
+# 2026-12-24 - M5
+Branch stage at 1b5ff9d with uncommitted editor, API, tests and docs changes. No commit or push made.
+apps/web/app/Selection.tsx handles extraction and visual crops. Surface.tsx has four corner handles, stable scaling and immediate polygon previews. packing.ts protects page margins, rotation, borders and spacing. model.ts, page.tsx, style.css and api/[action]/route.ts integrate the workflow. Python regions.py and render.py detect, mask and trace.
+Local development on Windows with Node 24, Python 3.11, Pillow, NumPy, OpenCV and pytest. From apps/web run npm.cmd run dev or npm.cmd run build then npm.cmd start. Browser http://127.0.0.1:3000. Optional STUDIO_DATA and STUDIO_PYTHON. SQLite and artwork under apps/web/data are local only.
+Verification from apps/web: npm.cmd run check passed TypeScript, ESLint and four Node tests including routes.mjs and packing.mjs. npm.cmd run build passed. From root python -m pytest services -q --tb=short passed four and skipped the opt-in live test (STUDIO_TEST_API=1, prior loopback restriction). Ran node .cache/proof.mjs locally using existing template, checked 18 independent bounds and inspected PNG sheet and colored proof. Local script and user images excluded from Git. Added a new SQLite project Template - 18 editable stickers. Chrome confirmed library load, independent move, corner resize, single detection and extraction, Undo and restored saved state.
+Remaining risks: tightly touching designs may merge, disconnected shapes may create several cuts, rectangular packing is conservative, preview processing can be slow for many borders. No physical print or cutter test.
+Next:
+1. Add more automated pointer and crop tests for Selection.tsx and Surface.tsx.
+2. Add adjustable contour offset and cutter-specific calibration in regions.py.
+3. Add PDF and bleed validation in render.py and tests.
+
+## 2026-12-24 editor update
+Same stage branch and 1b5ff9d base. Uncommitted changes include components/, editor.tsx, apiClient.ts, Enhance.tsx, geometry.ts, Surface.tsx, Selection.tsx, model.ts, styling, route, render.py, enhance.py and tests. See EDITOR.md for ownership. No new runtime packages or variables.
+From apps/web npm.cmd run check passed TypeScript, ESLint and six Node tests. npm.cmd run build succeeded. python -m pytest ../../services -q --tb=short passed six with one opt-in live HTTP test skipped. Python and direct handler tests cover filters, alpha, sizing, PNG density, saved settings and SVG. Existing sticker rendered 3840 x 3772 at 35 mm width. Chrome reopened the saved sheet in a new tab, dragged to 45 degrees, undid to zero and verified the finished enhancement comparison. Left cleanup unapplied. Production restarted with npm.cmd start.
+Next: add browser automation for edge drags in Selection.tsx, batch preview requests in apiClient.ts for performance, and validate print scale and cut offset with physical test media. Conventional filters cannot recreate absent source detail.
+
+## 2026-12-24 scoped effects
+Same stage branch at 1b5ff9d, uncommitted. New scope.ts, ScopePicker, RingControls, previews.ts, detail.py and scope tests. Updated editor, canvas and layer selection, OutlinePanel, Enhance, geometry bounds, schemas, API and Python renderer. See EDITOR and API_CONTRACTS. No new setup.
+apps/web npm.cmd run check passed 7 Node tests, lint and types. npm.cmd run build passed. After final limiter adjustment node --test tests/routes.mjs passed, root python -m pytest services -q --tb=short passed 8 with one opt-in HTTP test skipped. Local node .cache/batch.mjs checked 1/3/18 styles on saved sheet without writing to project. Visually inspected comparison and two printed rings. npm.cmd start running on 127.0.0.1:3000. UI selection gestures not browser-tested in this update.
+Next: exercise multi-selection in browser, add visual regression fixtures for thin outlines, test calibration on physical media. Deconvolution is sensitive to source blur and does not reconstruct missing detail.
+
+## 2026-12-24 batch progress and smooth contours
+Stage at 1b5ff9d, changes uncommitted. Updated editor, previews, Feedback, Dialogs, ArrangePanel, OutlinePanel, Studio, regions and render. New BatchProgress.tsx, batch.css, curves.py, progress.mjs and test_curves.py. No additional environment or package requirements. See EDITOR.md for design and external references.
+From apps/web npm.cmd run check passed TypeScript, lint and 9 tests. npm.cmd run build passed. Root python -m pytest services -q passed 11 with 1 opt-in HTTP test skipped. A4 regression in alpha_composite corrected and retested with node .cache/batch.mjs on 18 designs. Verified a static render of helper and 10/18 = 56 percent via React server rendering and inspected smooth-edge-proof.png. Motion timing not browser-tested. npm.cmd start restarted successfully.
+Next: verify animated batch transitions on mobile, test dense art and physical cutter registration, evaluate preview cache memory on large projects. As before, no physical cut validation.
+
+## 2026-12-24 context menu and finished size
+Branch stage at 1b5ff9d, uncommitted work including StickerActions, CustomSize, sizing.ts and sizing.mjs. See EDITOR.md for controls. No new prerequisites. From apps/web npm.cmd run check passed lint, TypeScript and 11 tests. npm.cmd run build passed and npm.cmd start restarted. Root python -m pytest services -q passed 11, one opt-in HTTP test skipped. Chrome confirmed left and right clicks, 50 mm resize, Ctrl+C/V and undo. Original unsaved tab untouched. Copy is per-tab and sizing assumes the rectangular canvas before rotation. Next: test narrow mobile widths in sticker-actions.css, keyboard focus behavior in CustomSize.tsx and printer calibration in render.py.
+
+## 2026-12-24 root layout
+Moved the Next.js app, tests, npm manifests, and config files from apps/web to repository root. Moved apps/web/data intact to root data/ so SQLite projects, uploaded assets, and `.original` files remain available. Moved local ignored `.cache` and installed node_modules to root. Removed the empty apps directory and the old generated Next cache. Updated the image worker path in app/api/[action]/route.ts and root run instructions in AGENTS.md, CLAUDE.md, agent.md, ARCHITECTURE.md, and EDITOR.md.
+Verified from repository root: `npm.cmd run check` passed TypeScript, ESLint, and all 11 Node tests; `npm.cmd run build` passed; `python -m pytest services` passed 12 and skipped 1 opt-in test. Root local run command: `npm.cmd run dev`; production: `npm.cmd run build` then `npm.cmd start`.
+Current branch: stage at dc67bd7 before these uncommitted layout changes. No commit or push was made. Next: run `npm.cmd run dev` from root, open the local project library to confirm preserved projects, then commit the root layout change.
+
+## 2026-12-24 M5 tooling
+On stage at b7ba0fc, installed Leonxlnx/taste-skill bada7b7 by archive after clone timeout. Verified .agents/skills/design-taste-frontend/SKILL.md and 15 nested manifests. Copied codex-skills/skills/frontend-design (cd9f49a) to ~/.agents/skills/frontend-design and verified all seven file hashes. Removed the clean codex-skills/ clone after rechecking the installed files. Both skills are discoverable. Both docs modified and project skill untracked. No app, API or environment changes.
+Root npm.cmd run check passed types, lint and 11 tests. npm.cmd run build passed. python -m pytest services passed 12 with one skipped. Checks repeated after cleanup. Next review the project skill, start npm.cmd run dev with existing Node and Python dependencies, then check preserved projects in the library (data/).
+M5 follow-up on stage at b7ba0fc. Unstaged only the local design-taste-frontend skill. git check-ignore -v confirmed both the installed skill and root codex-skills/ clone are ignored. HEAD advanced to bc3f99c during checks and captured test-VjMu5N/ before test cleanup. Three tracked outputs now show as deleted. Include their removal with the new /test-??????/ rule and docs edits. Root npm.cmd run check and npm.cmd run build passed again. python -m pytest services passed 12 and skipped one.
+
+## 2026-12-24 M5 editor UI audit
+On stage at bc3f99c. Uncommitted changes in app/, including new app/studio.css, and docs. Existing .gitignore edits and test-VjMu5N deletions remain separate. Next regenerated next-env.d.ts during the build. No storage, pixel processing, physical unit, API or environment changes.
+The single editor route now adapts its canvas, properties and tools to viewport size. See UI_AUDIT.md for findings and browser coverage. Root npm.cmd run check passed TypeScript, ESLint and 11 Node tests. npm.cmd run build passed. python -m pytest services passed 12 with one opt-in skip. With existing Node and Python dependencies run npm.cmd run dev from root. Next test touch handles in Surface.tsx and Selection.tsx on devices, verify real downloads from ExportPanel.tsx, then check printed measurements on A4.
+
+## 2026-12-24 M5 multi-page A4 and extraction
+Branch stage at bc3f99c. Uncommitted app, Python service, tests and docs changes, including new app/pages.ts, app/components/PageBar.tsx and tests/pages.mjs. Prior UI, .gitignore and test-VjMu5N deletions remain. No commit or push. See EDITOR.md and API_CONTRACTS.md for the page model, controls and scan modes. No new runtime settings. Run npm.cmd run dev at root with existing Node and Python dependencies.
+Root npm.cmd run check passed TypeScript, lint and 13 Node tests. npm.cmd run build passed. python -m pytest services passed 16 with one skip. Generated fixtures covered pale art, close gutters, soft alpha, frame removal, JPEG and local crops. Chrome with isolated STUDIO_DATA verified a 450 px crop from 900 px halved 60 mm to 30 mm, twelve detections, eleven 85 mm stickers across two sheets, duplication, reorder, undo, redo, save, reopen and numbered PNG download. Final thumbnail and deletion checks passed on a separate browser run with simulated responses. Tested widths 320, 390, 568, 768, 851, 1024 and 1440. Cancel, confirm, last-page protection and undo verified.
+Limits include touching artwork, patterned backgrounds, 2 MiB saved JSON, 50 items per page and active-page exports. Next validate real scanned art against services/image-service/test_regions.py, test touch crop and thumbnail controls on hardware, then check printed scale and registration from ExportPanel.tsx.
+
+## 2026-12-24 M5 editor research and planning
+Research only on stage at bc3f99c. New [research evidence](EDITOR_RESEARCH.md) and [proposed roadmap](EDITOR_ROADMAP.md) plus handoff additions are uncommitted. Existing app, service, tests, docs, .gitignore and generated test-file deletions remain separate. No application behavior, API, storage or environment changes in this phase. Next retains storage and Python processes pixels. No new dependencies. With existing Node and Python setup use npm.cmd run dev at root.
+Compared published editor and print workflows. Chrome with intercepted API calls reproduced rename undo removing the upload, inconsistent selection deletion and Single hiding page context. Eight generated sheet probes exposed merged pairs, extra fragments and invisible white rims. These are synthetic results. User interviews, physical production checks and the proposed features remain outstanding.
+Root npm.cmd run check passed TypeScript, lint and 13 Node tests. npm.cmd run build passed. python -m pytest services passed 16 with one opt-in skip. git diff --check passed with Windows line-ending warnings. Local links in both new documents resolve.
+Next priorities when implementation resumes are to capture browser regression tests in tests/, agree selection and history behavior for app/editor.tsx and app/pages.ts, and prototype correction review for app/Selection.tsx against labeled examples in services/image-service/test_regions.py. See roadmap R1, R2 and S2.
+
+## 2026-12-24 M5 editor reliability, first R1/R2 implementation
+Branch stage at bc3f99c. Uncommitted app, tests and docs changes on top of prior pending UI, multi-page, service, research and .gitignore work and test-VjMu5N deletions. No commit or push. app/editor.tsx now records before/after project and selection snapshots. app/packing.ts, app/Surface.tsx, app/scope.ts and app/components/ handle group actions, blank-page paste, deselection, rename and focused sheet navigation. See EDITOR.md. No storage, pixel processing, API or physical-unit changes this phase.
+At root npm.cmd run check passed types, ESLint and 14 Node tests. npm.cmd run build passed. python -m pytest services passed 16 with one opt-in skip. git diff --check passed with line-ending warnings. Three baseline browser failures reproduced before edits. All seven scenarios in node tests/browser/editor.cjs then passed with Chrome and cached Playwright on NODE_PATH. Browser probes used intercepted APIs and synthetic art. Layout inspected from 320 to 1440 px. Existing Node/Python setup and npm.cmd run dev from root remain sufficient. See TEST_PLAN.md for optional browser dependencies.
+Remaining limits include fallback packing that may separate duplicates and no persistent draft recovery. Next verify group actions with physical touch and keyboard in tests/browser/editor.cjs, design R3 separate draft recovery in app/editor.tsx and app/api/[action]/route.ts, then prototype scan correction in app/Selection.tsx with labeled fixtures.
+
+## R3 local recovery and save history | 2026-12-26
+
+On stage at a474af0 plus an explicit SQLite rollback on revision conflict in app/api/[action]/route.ts. Next stores drafts and previous saves locally. Recovery and version history open independent copies. A failed draft write blocks project replacement until retry succeeds. No cloud backup or automatic version pruning.
+
+Root verification passed with npm.cmd run check (TypeScript, lint, 14 Node tests), npm.cmd run build and python -m pytest services (16 passed, one skipped). Chrome passed all seven editor scenarios in node tests/browser/editor.cjs and the isolated SQLite flow in node tests/browser/recovery.cjs, including two-page reload, stale tab save as copy, history, failed writes, retry and project switching. Chrome required localhost access outside the sandbox. See TEST_PLAN.md for Playwright and NODE_PATH. Run npm.cmd run dev from root with existing Node and Python dependencies. No new configuration required.
+
+Next label generated sheets in services/image-service tests, prototype split and merge corrections in app/Selection.tsx, then check group editing on physical touch hardware against tests/browser/editor.cjs.
+
+## Extraction correction | 2026-12-26
+
+On stage after R3, app/Selection.tsx supports adding missed boxes, updating batch bounds, splitting by percentage, joining two boxes and undoing corrections. Changing scan mode resets edits. The optional separate mode uses four-connected components in services/image-service/regions.py. Corrected boxes use sheet background removal or existing alpha in render.py. Originals and the chosen longest side in mm are preserved.
+
+Root npm.cmd run check passed lint, types and 14 Node tests. npm.cmd run build passed. python -m pytest services passed 18 with one skipped. Generated tests cover exact corner contact and black on transparency. No browser or real scan validation of these new controls yet. Rectangles can include unrelated artwork. Start with npm.cmd run dev using existing Node and Python setup. No new configuration.
+Next exercise the correction flow in tests/browser, add overlapping art fixtures in test_regions.py and support contour unions in render.py.
+
+## Joined contours and selection preview | 2026-12-26
+
+On stage, app/Selection.tsx previews selected outlines and joins detected pieces by saving the first region and up to 199 additional source boxes in joined. Python isolate combines their masks before cropping. PageBar uses cached outlines and Surface requests a rendered joined preview. Joining a manual box or splitting still produces rectangular corrections. Original assets and mm sizing remain intact.
+
+Root npm.cmd run check passed TypeScript, lint and 14 Node tests. npm.cmd run build passed. python -m pytest services passed 19 with one skip, including a generated three-design sheet where the middle design stays transparent after joining the outer two. Chrome passed eight scenarios in tests/browser/editor.cjs with intercepted APIs including join, preview polygon count, split, undo and batch placement. git diff --check passed with line ending warnings. Run npm.cmd run dev with existing Node and Python setup.
+Next exercise real scan uploads through tests/browser, retain masks across splits in app/Selection.tsx and test touching artwork in services/image-service/test_regions.py.
+
+## Precision extraction | 2026-12-26
+
+Stage after joined contours. app/Selection.tsx supports adding and redrawing freehand shapes. Straight splits retain detected, joined or lasso masks under the crop. app/model.ts stores normalized lasso points. Python render.py masks source alpha before brush strokes. Optional bridge scan mode in regions.py assigns original ink to two substantial cores separated by erosion.
+
+Root npm.cmd run check passed TypeScript, lint and 14 Node tests. npm.cmd run build passed. python -m pytest services passed 21 with one skip, including pixel comparisons for joined splits, bridge coverage and partial alpha. Chrome passed eight intercepted scenarios in tests/browser/editor.cjs and both production flows in tests/browser/recovery.cjs. The new test uploaded a generated connected pair, scanned it, traced and split one shape, checked saved data in isolated SQLite, then requested a successful A4 render. Use npm.cmd run dev from root with the existing Node and Python setup. Browser prerequisites in TEST_PLAN.md.
+
+Limitations include narrow waists that can look like two designs, manual joins marked whole box, and freehand loops retaining paper inside the outline. Next validate physical scans in services/image-service/test_regions.py, support unions of corrected pieces in render.py and exercise touch drawing in tests/browser.
+
+## Background and edge refinement | 2026-12-26
+
+Stage after precision extraction. MaskPanel and Surface support picking connected colors, trimming and feathering edges, brush radius and softness, a live stroke overlay and before/after on the same crop. Next saves optional mask settings in the project. Python cutout applies color samples within the crop, then refines edges before applying individual brush strokes. Restore uses original alpha. No new dependencies or environment settings. Start with npm.cmd run dev from root.
+
+Root npm.cmd run check passed TypeScript, lint and 14 Node tests. npm.cmd run build passed. python -m pytest services passed 23 with one skipped. Chrome passed eight editor scenarios with intercepted APIs and three production scenarios against temporary SQLite in tests/browser/recovery.cjs. The new mask check verified saved settings and compared transparency at three locations in the canvas preview and individual PNG. Python tests cover enclosed colors, alpha barriers, crop bounds, edge trimming, feathering, soft erase, restore and original file integrity.
+
+Generated art only. Color picking uses a fixed tolerance, not semantic object recognition. Next check rotated crops on touch hardware in tests/browser, evaluate actual paper shadows in services/image-service/test_background.py and improve mask feedback for complex backgrounds in app/components/MaskPanel.tsx.
+
+## A4 layers and alignment | 2026-12-26
+
+Stage. app/components/LayersPanel.tsx and app/editor.tsx now support names, locking, visibility, page-local grouping, independent group copies, Ctrl/Cmd+G and Shift to ungroup. app/packing.ts aligns rotated print bounds to margins or selection and distributes three or more units. Locked, hidden and grouped stickers remain fixed during auto-arrange. Hidden artwork reserves space. Next filters hidden items before Python renders the A4 PNG or SVG. See EDITOR.md. Start with npm.cmd run dev from root, no new configuration.
+
+Root npm.cmd run check passed types, lint and 15 Node tests including geometry and hidden-layer export comparisons. npm.cmd run build passed. python -m pytest services passed 23 with one skip. Chrome passed nine editor scenarios with intercepted APIs. Three production flows passed in tests/browser/recovery.cjs. The fourth initially timed out matching a layer label containing group text, then passed in isolation after targeting the accessible checkbox name. Reopening via SQLite retained name, position, lock, visibility and group selection.
+
+Groups have one level. Physical touch and print output remain unverified. Next check narrow-screen controls in app/components/LayersPanel.tsx, add live snapping guides in app/Surface.tsx and cover group moves across pages in tests/browser/editor.cjs.
+
+## A4 precision placement | 2026-12-26
+
+Stage after layers. app/packing.ts snaps rotated selection bounds to visible art, minimum spacing, page center, print margins and visible custom guides within five screen pixels. Arrange provides exact center coordinates, snap controls, ruler visibility and page-specific guides. app/components/Rulers.tsx supports click placement. app/pages.ts carries guides into new and duplicated sheets. View toggles are session settings. No new environment variables. Run npm.cmd run dev from root with existing Node and Python setup.
+
+Root npm.cmd run check passed TypeScript, lint and 17 Node tests including byte comparisons of guided and unguided PNG and SVG output. npm.cmd run build passed. python -m pytest services passed 23 with one skip. Chrome passed ten intercepted editor scenarios including ruler placement, snapping, Alt bypass and undo. Four production scenarios passed against temporary SQLite, including a 55.25 mm guide on a blank second page preserved through recovery and saving a copy. Browser prerequisites are in TEST_PLAN.md.
+
+Physical touch and print alignment remain unverified. Next check narrow screens in app/components/ArrangePanel.tsx, add drag repositioning for guides in app/components/Rulers.tsx and cover multi-page group transfers in tests/browser/editor.cjs.
+
+## Editable text and shape stickers | 2026-12-26
+
+Stage after precision placement. The new Design tool and welcome action open app/components/DesignDialog.tsx. Next validates design metadata and owns storage. services/image-service/design.py renders text or six shapes with optional lettering. Applying the preview stores a new immutable PNG plus editable settings. Updating preserves longest side, rotation and outline, resets masks and crops, and can be undone. Start with npm.cmd run dev from root. No new environment variables. Font rendering expects local Arial, Georgia and Courier New or their DejaVu fallbacks. See EDITOR.md and API_CONTRACTS.md.
+
+Root npm.cmd run check passed lint, types and 17 Node tests. npm.cmd run build passed. python -m pytest services passed 32 with one skip. Nine new Python cases check type bounds and shape silhouettes. Chrome passed ten editor scenarios and all five production flows. The design flow used a 320 px viewport, accented multiline text, a 45 mm seal, save, reopen, edit, undo and A4 rendering with a plain star. An initial mask comparison sampled the original before preview completion. Waiting for the brush response and displayed image fixed the timing and the full production suite passed.
+
+One text block and shape per sticker. Glyph coverage varies by installed font. Physical print and touch behavior remain unverified. Next cover missing glyph feedback in services/image-service/design.py, add reusable palettes in app/components/DesignDialog.tsx and plan multi-element composition in app/model.ts.

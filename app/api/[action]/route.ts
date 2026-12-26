@@ -74,7 +74,8 @@ export async function POST(req:Request){
  const url=new URL(req.url),action=url.pathname.split('/').pop()
  if(req.headers.get('origin')&&req.headers.get('origin')!==url.origin&&new URL(req.headers.get('origin')!).host!==req.headers.get('host'))return error('Invalid origin')
  const max=action==='assets'?10485760:2097152
- if(!Number(req.headers.get('content-length'))||Number(req.headers.get('content-length'))>max)return error('File or project too large')
+ if(action!=='assets'&&!Number(req.headers.get('content-length')))return error('Missing request body')
+ if(Number(req.headers.get('content-length'))>max)return error(action==='assets'?'Image file is over 10 MB.':'Project request is over 2 MB.')
  try{
  const body=Buffer.from(await req.arrayBuffer())
  if(body.length>max)return error('Size limit exceeded')
@@ -149,6 +150,7 @@ export async function POST(req:Request){
  if(action==='projects'||action==='drafts'||action==='clear'||action==='discard')return error('Local write failed. Check project data and available storage.')
  if(action==='render')return error('Check project values, source files and output dimensions (40 MP maximum).')
  if(action==='design')return error(e instanceof Error?e.message:'Design could not be rendered. Check project values, source files and output dimensions (40 MP maximum).')
+ if(action==='assets')return error(e instanceof Error?e.message:'Image upload failed. Use a PNG, JPEG or WebP under 10 MB.')
  return error('Unknown action')}
  return error('Unknown action')
 }

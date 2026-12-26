@@ -32,7 +32,7 @@ export function DesignDialog({item}:{item?:Item}) {
   if(projectColors.length)palettes.Project=[...new Set(projectColors)]
   const [target,paint]=useState<'ink'|'fill'|'strokeColor'>('fill')
   const [preview,show]=useState<{spec:Design,url:string,blob:Blob}>()
-  const [failed,fail]=useState<Design>()
+  const [failed,fail]=useState<{spec:Design,message:string}>()
   const text=!!spec.text.trim()
   const plain=spec.shape==='Text only'
   const colorKey=target==='strokeColor'&&text&&spec.stroke?'strokeColor':
@@ -62,9 +62,10 @@ export function DesignDialog({item}:{item?:Item}) {
     let active=true
     const timer=setTimeout(async()=>{
       try{
-        const blob=await (await request('design',design)).blob()
+        const response=await request('design',design)
+        const blob=await response.blob()
         if(active)show({spec:design,url:URL.createObjectURL(blob),blob})
-      }catch{if(active)fail(design)}
+      }catch(error){if(active)fail({spec:design,message:error instanceof Error?error.message:'Design preview failed.'})}
     },250)
     return ()=>{active=false;clearTimeout(timer)}
   },[design,problem])
@@ -76,7 +77,7 @@ export function DesignDialog({item}:{item?:Item}) {
         e.preventDefault()
         if(ready&&preview)applyDesign(design,preview.blob,Number(new FormData(e.currentTarget).get('length')))
       }}>
-        <div className="design-proof" aria-busy={!ready&&!problem&&failed!==design}>
+        <div className="design-proof" aria-busy={!ready&&!problem&&failed?.spec!==design}>
           {preview&&<img alt="Sticker design preview" draggable={false} src={preview.url}
             style={{cursor:element&&!element.hidden?'move':'default',touchAction:element?'none':'auto'}}
             onPointerDown={e=>{
@@ -92,7 +93,7 @@ export function DesignDialog({item}:{item?:Item}) {
               update({x:clamp(d.left+100*(e.clientX-d.x)/rect.width),y:clamp(d.top+100*(e.clientY-d.y)/rect.height)})
             }}
             onLostPointerCapture={()=>{drag.current=null}}/>}
-          {!ready&&<span role="status">{problem||(failed===design?'Preview unavailable. Check local fonts and Python.':'Updating preview…')}</span>}
+          {!ready&&<span role="status">{problem||(failed?.spec===design?failed.message:'Updating preview…')}</span>}
         </div>
         <div className="design-fields">
           <div className="pair">

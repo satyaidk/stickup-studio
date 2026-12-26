@@ -1,4 +1,5 @@
 import pytest
+from PIL import ImageChops
 from design import artwork
 
 
@@ -45,7 +46,7 @@ def test_uppercase_outline_and_old_design_compatibility():
     upper = artwork(dict(SPEC, uppercase=True))
     assert upper.tobytes() == artwork(dict(SPEC, text=SPEC['text'].upper())).tobytes()
     stroked = artwork(dict(SPEC, stroke=8, strokeColor='#ff0000'))
-    assert (255, 0, 0, 255) in stroked.getcolors(2048*2048)
+    assert (255, 0, 0, 255) in {color for _, color in stroked.getcolors(stroked.width * stroked.height)}
     assert stroked.getchannel('A').tobytes() == plain.getchannel('A').tobytes()
 
 
@@ -55,7 +56,9 @@ def test_composed_text_stays_at_requested_position_and_inside_base():
                italic=False,align='center',ink='#ffffff',fill='#ffffff',
                x=0,y=0,size=20,rotation=0,opacity=100)
     image=artwork(dict(base,elements=[layer]))
-    alpha=image.getchannel('A')
-    assert alpha.getpixel((50,50)) == 255
-    assert alpha.getpixel((1990,1990)) == 0
-    assert alpha.getpixel((1000,1200)) == 255
+    plain = artwork(base)
+    assert image.getchannel('A').tobytes() == plain.getchannel('A').tobytes()
+    changed = ImageChops.difference(image.convert('RGB'), plain.convert('RGB')).getbbox()
+    assert changed is not None
+    assert 0 <= changed[0] < changed[2] <= round(image.width * .2)
+    assert 0 <= changed[1] < changed[3] <= round(image.height * .2)

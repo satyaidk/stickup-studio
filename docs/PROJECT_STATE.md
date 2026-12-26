@@ -130,3 +130,13 @@ Follow the [Railway guide](RAILWAY.md) for branch selection, volume ownership, d
 
 ## 2026-12-26 Railway public link and storage
 Production stickup-studio is public at https://stickup-studio-production.up.railway.app with no login, so the project library is shared with anyone who has the link. A volume is mounted at /data. RAILWAY_RUN_UID=0 is set and left on because the new volume is root-owned, so the app runs as root; this differs from the temporary override in RAILWAY.md. Verified through the public URL: home page 200, one 8x8 PNG upload 200 (leaves a test asset), project list 200. Python tools, persistence across a redeploy and volume backups were not checked. Next: add authentication, then restore the non-root user.
+
+## 2026-12-26 Development audit and stabilization
+
+Audited production baseline 076020f on branch codex/studio-development-audit. The [audit](DEVELOPMENT_AUDIT.md) inventories capabilities, records release gaps and orders the milestones. The [developer guide](DEVELOPMENT_GUIDE.md) covers setup, testing and print checks.
+
+Standalone text now uses tight bounds with a transparent edge. Shape rendering is shared across base and layers. Existing saved PNGs stay in use. API POST accepts streamed bodies without Content-Length and cancels reads at the existing limits. No application dependencies, storage schema or hosting settings changed.
+
+Verified with Node 24.22.3, Python 3.12.14 and repository-pinned runtime dependencies. npm run check passed 18 tests plus TypeScript and lint. npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 36 tests. The editor suite passed all ten scenarios and the recovery suite passed all six. Testing used local disposable storage.
+
+Continue Phase 1 with scene transforms and saved-project lifecycle. Public multi-user hosting remains gated on authentication and ownership. Mixed-media silhouettes, paper variants and PDF remain implementation milestones.

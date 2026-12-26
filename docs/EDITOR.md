@@ -88,3 +88,7 @@ Set the longest artwork side in mm before adding. Select one design and choose E
 Open Design and choose a base shape or transparent text. The base defines the sticker frame. Add text and Add shape create independent layers above it. Choose an entry in Design layer to edit it. Drag across the preview or use Horizontal and Vertical to move the selected layer through the available space. Zero aligns the layer to the left or top and 100 aligns it to the right or bottom. Size is a percentage of the largest fit after rotation. Layers stay inside the rectangular frame and can extend past curved edges.
 
 Up to 12 extra layers can be moved forward or backward, hidden, duplicated and deleted. A hidden layer remains editable and is omitted from rendered artwork. Lettering effects provide all caps and text outlines. All caps preserves the original typed text. Choose a palette, the color target and a swatch. Project reuses colors from existing designs across the project's pages. Add sticker or Update sticker saves the composition as one sheet item. Undo on the sheet reverts the whole edit.
+
+### Text-only artwork
+
+A standalone Text only design renders to the visible lettering bounds with one transparent pixel around the edge. This reduces blank space in the sticker preview and makes the initial size reflect the lettering. Designs with layers still render into their existing composition frame. Saved artwork continues to use its existing asset until an edit creates a new one.

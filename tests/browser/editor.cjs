@@ -5,7 +5,9 @@ const {randomUUID} = require('node:crypto')
 const {test} = require('node:test')
 
 test('editor interactions', async t => {
-  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome'})
+  const browser = await chromium.launch(process.env.STUDIO_BROWSER_EXECUTABLE
+    ? {executablePath:process.env.STUDIO_BROWSER_EXECUTABLE}
+    : {channel:process.env.CHROME_CHANNEL || 'chrome'})
   t.after(()=>browser.close())
   const p = await browser.newPage({viewport:{width:1366,height:850}})
   p.setDefaultTimeout(6000)

@@ -29,3 +29,5 @@ Design composition is optional. The original top-level fields define the base. e
 POST /api/assets accepts raw image bytes up to 10 MiB, including requests without Content-Length. GET /api/assets?id=<uuid> reads the normalized PNG. Both handlers ignore trailing slashes. The source limit is 16 million pixels and 8000 pixels per side. The 40 MP message concerns rendering. Upload failures can also originate from filesystem permissions before decoding.
 
 The Docker service uses the Python worker for imports and processing. The serverless fallback imports via Sharp and uses temporary storage by default. Design and render actions still require Python. Design preview failures are displayed in the editor. See [deployment](DEPLOYMENT.md) for storage requirements.
+
+POST requests can stream with or without Content-Length. Next reads at most the configured payload budget into its request buffer and cancels the read if a chunk crosses it. The limits remain 10 MiB for images and 2 MiB for other actions. Empty requests return a missing-body error. These size limits are independent of decoded image dimensions.

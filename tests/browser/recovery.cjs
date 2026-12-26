@@ -21,7 +21,9 @@ async function studio(t) {
       if(address)resolve(address[0])
     })
   })
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome'})
+  const browser=await chromium.launch(process.env.STUDIO_BROWSER_EXECUTABLE
+    ? {executablePath:process.env.STUDIO_BROWSER_EXECUTABLE}
+    : {channel:process.env.CHROME_CHANNEL || 'chrome'})
   t.after(()=>browser.close())
   const context=await browser.newContext()
   const p=await context.newPage()

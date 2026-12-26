@@ -90,15 +90,35 @@ export async function GET(req:Request){
  }finally{db.close()}
  }catch{return error('File or project unavailable')}
 }
+async function readBody(req:Request, limit:number) {
+ const reader=req.body?.getReader()
+ if(!reader)return Buffer.alloc(0)
+ const chunks:Uint8Array[]=[]
+ let size=0
+ try{
+   for(;;){
+     const chunk=await reader.read()
+     if(chunk.done)return Buffer.concat(chunks,size)
+     size+=chunk.value.byteLength
+     if(size>limit){
+       void reader.cancel().catch(()=>{})
+       return null
+     }
+     chunks.push(chunk.value)
+   }
+ }finally{reader.releaseLock()}
+}
+
 export async function POST(req:Request){
  const url=new URL(req.url),action=url.pathname.split('/').filter(Boolean).at(-1)
  if(req.headers.get('origin')&&req.headers.get('origin')!==url.origin&&new URL(req.headers.get('origin')!).host!==req.headers.get('host'))return error('Invalid origin')
  const max=action==='assets'?10485760:2097152
- if(action!=='assets'&&!Number(req.headers.get('content-length')))return error('Missing request body')
- if(Number(req.headers.get('content-length'))>max)return error(action==='assets'?'Image file is over 10 MB.':'Project request is over 2 MB.')
+ const sizeError=action==='assets'?'Image file is over 10 MB.':'Project request is over 2 MB.'
+ if(Number(req.headers.get('content-length'))>max)return error(sizeError)
  try{
- const body=Buffer.from(await req.arrayBuffer())
- if(body.length>max)return error('Size limit exceeded')
+ const body=await readBody(req,max)
+ if(!body)return error(sizeError)
+ if(!body.length)return error('Missing request body')
  if(action==='assets'){
  mkdirSync(dir,{recursive:true})
  const id=crypto.randomUUID(),path=resolve(dir,id+'.original')

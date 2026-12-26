@@ -10,6 +10,8 @@ def upload(key):
                 or getattr(src, 'is_animated', False)):
             raise ValueError('Unsupported image')
         img = ImageOps.exif_transpose(src).convert('RGBA')
+        if img.width * img.height > 40_000_000:
+            raise ValueError('Output image exceeds 40 MP')
         img.info.clear()
         img.save(key + '.png')
         return dict(w=img.width, h=img.height, alpha=img.getextrema()[3][0] < 255)

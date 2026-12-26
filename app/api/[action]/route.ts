@@ -148,7 +148,8 @@ export async function POST(req:Request){
  }catch(e){
  if(action==='projects'||action==='drafts'||action==='clear'||action==='discard')return error('Local write failed. Check project data and available storage.')
  if(action==='render')return error('Check project values, source files and output dimensions (40 MP maximum).')
- return error('Request could not be processed. Check the input and try again.')}
+ if(action==='design')return error(e instanceof Error?e.message:'Design could not be rendered. Check project values, source files and output dimensions (40 MP maximum).')
+ return error('Unknown action')}
  return error('Unknown action')
 }
 

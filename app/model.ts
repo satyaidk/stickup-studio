@@ -10,7 +10,7 @@ export const asset = z.object({
   bytes: z.int().positive()
 });
 
-export const design = z.object({
+const lettering = z.object({
   text:z.string().max(160).refine(s=>s.split('\n').length<=5),
   font:z.enum(['Sans','Serif','Mono']),
   bold:z.boolean(), italic:z.boolean(),
@@ -19,7 +19,19 @@ export const design = z.object({
   ink:z.string().regex(/^#[\da-f]{6}$/i),
   fill:z.string().regex(/^#[\da-f]{6}$/i),
   scale:z.int().min(30).max(100),
-  spacing:z.int().min(0).max(100)
+  spacing:z.int().min(0).max(100),
+  uppercase:z.boolean().optional(),
+  stroke:z.int().min(0).max(10).optional(),
+  strokeColor:z.string().regex(/^#[\da-f]{6}$/i).optional()
+})
+const element=lettering.extend({
+  x:z.number().min(0).max(100), y:z.number().min(0).max(100),
+  size:z.int().min(5).max(100), rotation:z.int().min(-180).max(180),
+  opacity:z.int().min(1).max(100),hidden:z.boolean().optional()
+}).refine(d=>d.shape!=='Text only'||!!d.text.trim())
+export type DesignElement=z.infer<typeof element>
+export const design=lettering.extend({
+  elements:z.array(element).max(12).optional()
 }).refine(d=>d.shape!=='Text only'||!!d.text.trim())
 export type Design=z.infer<typeof design>
 

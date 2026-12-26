@@ -1,11 +1,32 @@
 import {DatabaseSync} from 'node:sqlite'
 import {spawnSync} from 'node:child_process'
 import {mkdirSync,readFileSync,writeFileSync,unlinkSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import sharp from 'sharp'
 import {resolve} from 'node:path'
 import {z} from 'zod'
 import {project,asset,design} from '../../model'
 
-const dir=resolve(process.env.STUDIO_DATA || 'data')
+const serverless=!!(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME ||
+ process.env.LAMBDA_TASK_ROOT || process.cwd()==='/var/task')
+// One location for SQLite, original bytes, previews and the worker's cwd.
+const dir=resolve(process.env.STUDIO_DATA || (serverless ? resolve(tmpdir(),'stickup-studio') : 'data'))
+
+async function importImage(id:string,body:Buffer){
+ if(!serverless)return JSON.parse(processImage('upload',id).toString())
+ const image=sharp(body,{limitInputPixels:16_000_000})
+ const meta=await image.metadata()
+ if(!['png','jpeg','webp'].includes(meta.format) || (meta.pages??1)>1 ||
+    Math.max(meta.width,meta.height)>8000)throw Error('Unsupported image')
+ const {data,info}=await image.autoOrient().toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true})
+ let alpha=false
+ for(let i=3;i<data.length;i+=4){
+   if(data[i]<255){alpha=true;break}
+ }
+ const {width,height,channels}=info
+ await sharp(data,{raw:{width,height,channels}}).png().toFile(resolve(dir,id+'.png'))
+ return {w:width,h:height,alpha}
+}
 function database(){
  mkdirSync(dir,{recursive:true})
  const db=new DatabaseSync(resolve(dir,'studio.db'))
@@ -82,12 +103,16 @@ export async function POST(req:Request){
  mkdirSync(dir,{recursive:true})
  const id=crypto.randomUUID(),path=resolve(dir,id+'.original')
  writeFileSync(path,body,{flag:'wx'})
- try{return Response.json(asset.parse({id,bytes:body.length,...JSON.parse(processImage('upload',id).toString())}))}
- catch(e){
-   unlinkSync(path)
-   const message=e instanceof Error?e.message:''
-   if(message.includes('Output image exceeds 40 MP'))return error('The oriented output image exceeds 40 MP. Resize it before uploading.')
-   if(message==='Processing failed')return error('Could not process this image. Use a valid PNG, JPEG or WebP up to 16 MP and 8000 px per side. Check Python setup if the file meets those limits.')
+ try{
+   return Response.json(asset.parse({id,bytes:body.length,...await importImage(id,body)}))
+ }catch(cause){
+   for(const file of [path,resolve(dir,id+'.png')]){
+     try{unlinkSync(file)}catch(cleanup){
+       if((cleanup as NodeJS.ErrnoException).code!=='ENOENT')console.error(cleanup)
+     }
+   }
+   if(['EROFS','EACCES','ENOSPC'].includes((cause as NodeJS.ErrnoException)?.code??''))throw cause
+   console.error('Image import failed',cause)
    return error('Use a valid PNG, JPEG or WebP up to 16 MP and 8000 px per side.')
  }
  }
@@ -149,7 +174,10 @@ export async function POST(req:Request){
  if(action==='projects'||action==='drafts'||action==='clear'||action==='discard')return error('Local write failed. Check project data and available storage.')
  if(action==='render')return error('Check project values, source files and output dimensions (40 MP maximum).')
  if(action==='design')return error(e instanceof Error?e.message:'Design could not be rendered. Check project values, source files and output dimensions (40 MP maximum).')
- if(action==='assets')return error(e instanceof Error?e.message:'Image upload failed. Use a PNG, JPEG or WebP under 10 MB.')
+ if(action==='assets'){
+   console.error('Upload storage failed',e)
+   return Response.json({error:'The server could not store the image. Check storage permissions and free space.'},{status:503})
+ }
  return error('Unknown action')}
  return error('Unknown action')
 }

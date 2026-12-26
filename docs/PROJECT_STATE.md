@@ -93,3 +93,23 @@ Stage after precision placement. The new Design tool and welcome action open app
 Root npm.cmd run check passed lint, types and 17 Node tests. npm.cmd run build passed. python -m pytest services passed 32 with one skip. Nine new Python cases check type bounds and shape silhouettes. Chrome passed ten editor scenarios and all five production flows. The design flow used a 320 px viewport, accented multiline text, a 45 mm seal, save, reopen, edit, undo and A4 rendering with a plain star. An initial mask comparison sampled the original before preview completion. Waiting for the brush response and displayed image fixed the timing and the full production suite passed.
 
 One text block and shape per sticker. Glyph coverage varies by installed font. Physical print and touch behavior remain unverified. Next cover missing glyph feedback in services/image-service/design.py, add reusable palettes in app/components/DesignDialog.tsx and plan multi-element composition in app/model.ts.
+
+## Layered sticker composition | 2026-12-26
+
+Stage after fa29aef. DesignDialog supports a base and up to 12 extra layers, placement, opacity, visibility, reordering, duplication, uppercase and lettering outlines. Three preset palettes and automatic project colors are available. Optional fields in app/model.ts preserve old projects. Python design.py composites within the base frame. See EDITOR.md and API_CONTRACTS.md. Run npm.cmd run dev from root with existing Node, Python and font prerequisites. No new configuration.
+
+Root npm.cmd run check passed types, lint and 17 Node tests. npm.cmd run build passed locally. python -m pytest services passed 34 with one skip. Chrome passed ten editor scenarios and six production scenarios using temporary SQLite. The 320 px layered workflow reopened the saved composition, verified project colors and compared all decoded pixels of saved artwork against a fresh render.
+
+Verified origin/prod 919e744 matches the pre-change stage tree and contains app and package.json at root. Vercel reported an obsolete apps/web root before build. No authenticated dashboard access, no remote setting change or deployment. Clear Root Directory in Vercel project settings and redeploy. Local SQLite and Python subprocess hosting still need production validation.
+
+Extra elements use the rectangular base frame and can extend beyond rounded silhouettes. Sheet undo reverts a whole design update. Next add per-layer history and direct selection in app/components/DesignDialog.tsx, then test glyph fallback in services/image-service/test_design.py.
+
+## Follow-up after deployment repair
+
+Resume the next design phase with direct canvas element selection, draggable resize handles, per-layer undo and redo, and advanced text styling. Start in app/components/DesignDialog.tsx, app/model.ts and services/image-service/design.py. Preserve editable compositions and test pointer and keyboard editing.
+
+## Vercel dependency repair | 2026-12-26
+
+The newer prod 919e744 log reached npm install, superseding the earlier root-directory blocker. npm 11.21.1 reproduced Invalid Version with that commit's lockfile using npm install --dry-run --ignore-scripts --no-fund --no-audit --prefer-offline --os=linux --cpu=x64 --libc=glibc. The same command passed after replacing only package-lock.json. Registry regeneration repaired 28 incomplete optional Sharp and unrs-resolver entries and removed an extraneous external PostCSS path. Existing valid pinned versions are unchanged. A clean npm ci targeting Linux x64 glibc with scripts disabled installed 391 packages on Windows.
+
+Root npm.cmd run check passed TypeScript, lint and 17 Node tests. npm.cmd run build passed. python -m pytest services passed 34 with one skip. No new environment variables. Use npm.cmd run dev at root. The fix is local on stage. Production needs the corrected package-lock.json and a new deployment. Verify runtime support for SQLite persistence and Python image processing separately. Resume the design follow-up above after deployment.

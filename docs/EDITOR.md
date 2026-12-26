@@ -82,3 +82,9 @@ Each page holds up to 40 guides. New and duplicated pages inherit the current gu
 Choose Design or Create with text and shapes. Pick Text only for transparent lettering. For a plain shape, clear the text and select a shape. A combined label can hold up to five lines and 160 characters. Use line breaks to control wrapping. Alignment positions shorter lines relative to the longest line. Text size is relative to the space inside the shape.
 
 Set the longest artwork side in mm before adding. Select one design and choose Edit design in Properties to change it later. Updating the source clears pixel masks and crops. Undo restores the previous artwork. The outline and rotation stay in place. Text and its shape form one sticker. Saved artwork prints from the stored PNG even if the local fonts change.
+
+## Layered sticker designs
+
+Open Design and choose a base shape or transparent text. The base defines the sticker frame. Add text and Add shape create independent layers above it. Choose an entry in Design layer to edit it. Drag across the preview or use Horizontal and Vertical to move the selected layer through the available space. Zero aligns the layer to the left or top and 100 aligns it to the right or bottom. Size is a percentage of the largest fit after rotation. Layers stay inside the rectangular frame and can extend past curved edges.
+
+Up to 12 extra layers can be moved forward or backward, hidden, duplicated and deleted. A hidden layer remains editable and is omitted from rendered artwork. Lettering effects provide all caps and text outlines. All caps preserves the original typed text. Choose a palette, the color target and a swatch. Project reuses colors from existing designs across the project's pages. Add sticker or Update sticker saves the composition as one sheet item. Undo on the sheet reverts the whole edit.

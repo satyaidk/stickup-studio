@@ -29,6 +29,69 @@ async function studio(t) {
   return {p,url,context}
 }
 
+test('layered design reopens with independent text, shapes and reusable colors', {timeout:90000}, async t=>{
+  const {p,url,context}=await studio(t)
+  await p.setViewportSize({width:320,height:680})
+  await p.goto(url)
+  await p.getByText('Create with text and shapes').click()
+  const dialog=p.getByRole('dialog')
+  await dialog.locator('textarea').fill('')
+  await dialog.getByText('Add shape',{exact:true}).click()
+  await dialog.getByLabel(/Rotation/).press('ArrowRight')
+  await dialog.getByText('Add text',{exact:true}).click()
+  await dialog.locator('textarea').fill('Summer')
+  await dialog.getByText('Lettering effects').click()
+  await dialog.getByLabel('All caps').check()
+  await dialog.getByLabel(/Text outline/).press('ArrowRight')
+  await dialog.getByLabel('Palette').selectOption('Garden')
+  await dialog.locator('[title="Use #15382e"]').click()
+  await dialog.locator('[title="Duplicate layer"]').click()
+  await dialog.locator('[title="Delete layer"]').click()
+  await dialog.locator('[title="Send layer backward"]').click()
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+  await dialog.getByText('Add sticker',{exact:true}).click()
+  await p.waitForSelector('.object')
+  await p.setViewportSize({width:1366,height:850})
+  await p.locator('header [title^="Save project"]').click()
+  await p.locator('header [role=status]').filter({hasText:'Saved locally'}).waitFor()
+  const [project]=await (await context.request.get(url+'/api/projects')).json()
+  const doc=await (await context.request.get(url+'/api/projects?id='+project.id)).json()
+  const [text,star]=doc.items[0].design.elements
+  assert.equal(text.text,'Summer')
+  assert.equal(text.ink,'#15382e')
+  assert.equal(text.uppercase,true)
+  assert.equal(text.stroke,1)
+  assert.equal(star.rotation,1)
+  assert.equal(star.shape,'Star')
+  const identical=await p.evaluate(async item=>{
+    const source=await fetch('/api/assets?id='+item.asset.id)
+    const proof=await fetch('/api/design',{method:'POST',body:JSON.stringify(item.design)})
+    async function pixels(response){
+      const bitmap=await createImageBitmap(await response.blob())
+      const canvas=document.createElement('canvas')
+      canvas.width=bitmap.width
+      canvas.height=bitmap.height
+      const ctx=canvas.getContext('2d')
+      ctx.drawImage(bitmap,0,0)
+      return ctx.getImageData(0,0,canvas.width,canvas.height).data
+    }
+    const a=await pixels(source),b=await pixels(proof)
+    return a.length===b.length && a.every((value,n)=>value===b[n])
+  },doc.items[0])
+  assert.ok(identical)
+  await p.reload()
+  await p.locator('header [title="Open project"]').click()
+  await p.locator('.library-open').first().click()
+  await p.getByText('Edit design',{exact:true}).click()
+  await dialog.getByLabel('Design layer').selectOption('0')
+  assert.equal(await dialog.locator('textarea').inputValue(),'Summer')
+  await dialog.getByLabel('Palette').selectOption('Project')
+  await dialog.locator('[title="Use #15382e"]').waitFor()
+  await dialog.locator('[title="Hide layer"]').click()
+  await dialog.getByText('Update sticker').click()
+  await dialog.waitFor({state:'hidden'})
+})
+
 test('create at mobile width, save, edit, undo and render editable designs', {timeout:90000}, async t=>{
   const {p,url,context}=await studio(t)
   await p.setViewportSize({width:320,height:640})

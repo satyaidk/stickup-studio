@@ -15,7 +15,7 @@ def face(spec, size):
         return ImageFont.truetype(fallback + ['', '-Bold', '-'+slant, '-Bold'+slant][variant] + '.ttf', size)
 
 
-def artwork(spec):
+def raster(spec):
     shape = spec['shape']
     w, h = 2048, 1024 if shape == 'Label' else 2048
     image = Image.new('RGBA', (w, h))
@@ -43,6 +43,8 @@ def artwork(spec):
         draw.polygon(points, fill=color)
 
     text = spec['text'].strip()
+    if spec.get('uppercase'):
+        text = text.upper()
     if text:
         # Fit the ink bounds, including italic overhangs, inside each silhouette.
         width, height, center = {
@@ -53,6 +55,7 @@ def artwork(spec):
         }[shape]
         def measure(size):
             style = dict(font=face(spec, size), align=spec['align'],
+                         stroke_width=round(size*spec.get('stroke', 0)/100),
                          spacing=round(size*spec['spacing']/100))
             l, t, r, b = draw.multiline_textbbox((0, 0), text, **style)
             return style, l, t, r-l, b-t
@@ -67,8 +70,30 @@ def artwork(spec):
             size -= max(1, size//40)
         if size<1:
             raise ValueError('Text too long')
-        draw.multiline_text(((w-tw)//2-left, center-th//2-top), text, fill=spec['ink'], **style)
+        draw.multiline_text(((w-tw)//2-left, center-th//2-top), text, fill=spec['ink'],
+                            stroke_fill=spec.get('strokeColor', '#201736'), **style)
     box = image.getbbox()
     if not box:
         raise ValueError('No visible artwork')
     return image.crop(box)
+
+
+def artwork(spec):
+    """Place each layer inside the base frame without changing its print size."""
+    canvas = raster(spec)
+    for element in spec.get('elements', []):
+        if element.get('hidden'):
+            continue
+        art = raster(element)
+        if element['rotation']:
+            art = art.rotate(-element['rotation'], Image.Resampling.BICUBIC, expand=True)
+            art = art.crop(art.getbbox())
+        factor = min(canvas.width/art.width, canvas.height/art.height)*element['size']/100
+        size = tuple(max(1, round(n*factor)) for n in art.size)
+        art = art.resize(size, Image.Resampling.LANCZOS)
+        if element['opacity'] < 100:
+            art.putalpha(art.getchannel('A').point(lambda v: v*element['opacity']/100))
+        x = round((canvas.width-art.width)*element['x']/100)
+        y = round((canvas.height-art.height)*element['y']/100)
+        canvas.alpha_composite(art, (x, y))
+    return canvas

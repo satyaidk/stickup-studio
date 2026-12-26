@@ -1,6 +1,8 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useState,useRef} from 'react'
+import {ArrowUp,ArrowDown,Copy,Trash2,Eye,EyeOff,Plus} from 'lucide-react'
+import {pagesOf} from '../pages'
 import {AlignCenter,AlignLeft,AlignRight,Bold,Italic,X,Type,RectangleHorizontal,Circle,Square,Star,Badge,Heart} from 'lucide-react'
-import {type Design,type Item} from '../model'
+import {type Design,type DesignElement,type Item} from '../model'
 import {useEditor} from '../editor'
 import {request} from '../apiClient'
 
@@ -12,42 +14,111 @@ const initial:Design={text:'Made with love',font:'Sans',align:'center',bold:true
   shape:'Label',ink:'#ffffff',fill:'#623ed9',scale:90,spacing:20}
 
 export function DesignDialog({item}:{item?:Item}) {
-  const {open,applyDesign,modal}=useEditor()
-  const [spec,set]=useState(item?.design??initial)
+  const {open,applyDesign,modal,doc}=useEditor()
+  const [design,set]=useState(item?.design??initial)
+  const [index,select]=useState(-1)
+  const elements=design.elements??[]
+  const element=elements[index]
+  const spec=element??design
+  const drag=useRef<{x:number,y:number,left:number,top:number}|null>(null)
+  const [palette,setPalette]=useState('Studio')
+  const palettes:Record<string,string[]>={
+    Studio:['#201736','#623ed9','#fb6577','#ffae33','#ffdf71','#58d9bc','#2878cc','#ffffff'],
+    Garden:['#15382e','#648e48','#bacd88','#fff7d9','#ea8c64','#b94038','#683c4c','#ffffff'],
+    Coast:['#102653','#3460c9','#408cae','#61bcb4','#afeade','#fce5c9','#e58d71','#ffffff']
+  }
+  const projectColors=pagesOf(doc).flatMap(page=>page.items.flatMap(i=>
+    i.design?[i.design,...(i.design.elements??[])].flatMap(s=>[s.fill,s.ink,...(s.strokeColor?[s.strokeColor]:[])]):[]))
+  if(projectColors.length)palettes.Project=[...new Set(projectColors)]
+  const [target,paint]=useState<'ink'|'fill'|'strokeColor'>('fill')
   const [preview,show]=useState<{spec:Design,url:string,blob:Blob}>()
   const [failed,fail]=useState<Design>()
   const text=!!spec.text.trim()
   const plain=spec.shape==='Text only'
-  const problem=!text&&plain?'Enter text or choose a shape.':
-    spec.text.split('\n').length>5?'Use up to five lines.':
-    text&&!plain&&spec.ink===spec.fill?'Choose different text and shape colors.':''
-  const ready=preview?.spec===spec&&!problem
+  const colorKey=target==='strokeColor'&&text&&spec.stroke?'strokeColor':
+    plain?'ink':!text||target!=='ink'?'fill':'ink'
+  const invalid=[design,...elements].findIndex(s=>s.text.split('\n').length>5||
+    (s.shape==='Text only'?!s.text.trim():s.text.trim()&&s.ink===s.fill&&!s.stroke))
+  const problem=invalid<0?'':(invalid?'Layer '+invalid:'Base')+' needs visible text or a shape, with up to five lines and contrasting colors.'
+  const ready=preview?.spec===design&&!problem
   const reset=item && (item.crop.some(Boolean)||item.strokes.length||item.remove||item.samples?.length||item.lasso||item.region||item.trim||item.feather)
-  function update(patch:Partial<Design>){set({...spec,...patch})}
+  function update(patch:Partial<DesignElement>){
+    set(current=>index<0?{...current,...patch}:{...current,elements:current.elements?.map((s,n)=>n===index?{...s,...patch}:s)})
+  }
+  function add(layer:DesignElement){
+    set({...design,elements:[...elements,layer]})
+    select(elements.length)
+    paint(layer.shape==='Text only'?'ink':'fill')
+  }
+  function move(offset:number){
+    const next=[...elements]
+    next.splice(index,1)
+    next.splice(index+offset,0,element)
+    set({...design,elements:next})
+    select(index+offset)
+  }
   useEffect(()=>{
     if(problem)return
     let active=true
     const timer=setTimeout(async()=>{
       try{
-        const blob=await (await request('design',spec)).blob()
-        if(active)show({spec,url:URL.createObjectURL(blob),blob})
-      }catch{if(active)fail(spec)}
+        const blob=await (await request('design',design)).blob()
+        if(active)show({spec:design,url:URL.createObjectURL(blob),blob})
+      }catch{if(active)fail(design)}
     },250)
     return ()=>{active=false;clearTimeout(timer)}
-  },[spec,problem])
+  },[design,problem])
   useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url)},[preview])
   return <div className="shade">
     <div role="dialog" aria-label={modal} aria-modal="true" className="design-dialog">
       <div className="row"><h2>{modal}</h2><button title="Close" onClick={()=>open('')}><X/></button></div>
       <form onSubmit={e=>{
         e.preventDefault()
-        if(ready&&preview)applyDesign(spec,preview.blob,Number(new FormData(e.currentTarget).get('length')))
+        if(ready&&preview)applyDesign(design,preview.blob,Number(new FormData(e.currentTarget).get('length')))
       }}>
-        <div className="design-proof" aria-busy={!ready&&!problem&&failed!==spec}>
-          {preview&&<img alt="Sticker design preview" style={{opacity:ready?1:.35}} src={preview.url}/>}
-          {!ready&&<span role="status">{problem||(failed===spec?'Preview unavailable. Check local fonts and Python.':'Updating preview…')}</span>}
+        <div className="design-proof" aria-busy={!ready&&!problem&&failed!==design}>
+          {preview&&<img alt="Sticker design preview" draggable={false} src={preview.url}
+            style={{cursor:element&&!element.hidden?'move':'default',touchAction:element?'none':'auto'}}
+            onPointerDown={e=>{
+              if(!element||element.hidden||!e.isPrimary)return
+              drag.current={x:e.clientX,y:e.clientY,left:element.x,top:element.y}
+              e.currentTarget.setPointerCapture(e.pointerId)
+            }}
+            onPointerMove={e=>{
+              const d=drag.current
+              if(!d||!e.isPrimary)return
+              const rect=e.currentTarget.getBoundingClientRect()
+              const clamp=(v:number)=>Math.max(0,Math.min(100,Math.round(v)))
+              update({x:clamp(d.left+100*(e.clientX-d.x)/rect.width),y:clamp(d.top+100*(e.clientY-d.y)/rect.height)})
+            }}
+            onLostPointerCapture={()=>{drag.current=null}}/>}
+          {!ready&&<span role="status">{problem||(failed===design?'Preview unavailable. Check local fonts and Python.':'Updating preview…')}</span>}
         </div>
         <div className="design-fields">
+          <div className="pair">
+            <button type="button" disabled={elements.length>=12} onClick={()=>add({...initial,text:'Your text',shape:'Text only',
+              ink:design.fill==='#ffffff'?'#201736':'#ffffff',x:50,y:78,size:40,rotation:0,opacity:100})}><Plus/>Add text</button>
+            <button type="button" disabled={elements.length>=12} onClick={()=>add({...initial,text:'',shape:'Star',
+              fill:'#ffdf71',x:80,y:12,size:25,rotation:0,opacity:100})}><Plus/>Add shape</button>
+          </div>
+          {!!elements.length&&<label>Design layer<select value={index} onChange={e=>select(+e.target.value)}>
+            <option value={-1}>Base · {design.shape}</option>
+            {elements.map((s,n)=><option key={n} value={n}>{n+1} · {s.text.trim().slice(0,24)||s.shape}{s.hidden?' (hidden)':''}</option>)}
+          </select></label>}
+          {element&&<>
+            <div className="element-actions">
+              <button type="button" title="Bring layer forward" disabled={index===elements.length-1} onClick={()=>move(1)}><ArrowUp/></button>
+              <button type="button" title="Send layer backward" disabled={!index} onClick={()=>move(-1)}><ArrowDown/></button>
+              <button type="button" title={element.hidden?'Show layer':'Hide layer'} onClick={()=>update({hidden:!element.hidden})}>{element.hidden?<EyeOff/>:<Eye/>}</button>
+              <button type="button" title="Duplicate layer" disabled={elements.length>=12} onClick={()=>add({...element,x:element.x>90?element.x-8:element.x+8,hidden:false})}><Copy/></button>
+              <button type="button" title="Delete layer" onClick={()=>{set({...design,elements:elements.filter((_,n)=>n!==index)});select(index-1)}}><Trash2/></button>
+            </div>
+            <small>{element.hidden?'Hidden in preview and export.':'Drag the preview to adjust this layer or use the sliders.'}</small>
+            <div className="element-placement">
+              {([['x','Horizontal',0,100],['y','Vertical',0,100],['size','Layer size',5,100],['rotation','Rotation',-180,180],['opacity','Opacity',1,100]] as const).map(([key,label,min,max])=>
+                <label key={key}>{label} · {element[key]}{key==='rotation'?'°':'%'}<input type="range" min={min} max={max} value={element[key]} onChange={e=>update({[key]:+e.target.value})}/></label>)}
+            </div>
+          </>}
           <strong>Shape</strong>
           <div className="design-shapes">{shapes.map(([shape,Icon])=>
             <button key={shape} type="button" title={shape} aria-label={shape} aria-pressed={shape===spec.shape}
@@ -68,11 +139,31 @@ export function DesignDialog({item}:{item?:Item}) {
             </div>
             {!plain&&<label>Text size · {spec.scale}% of fit<input type="range" min={30} max={100} value={spec.scale} onChange={e=>update({scale:+e.target.value})}/></label>}
             {spec.text.includes('\n')&&<label>Line spacing · {spec.spacing}%<input type="range" min={0} max={100} value={spec.spacing} onChange={e=>update({spacing:+e.target.value})}/></label>}
+            <details>
+              <summary>Lettering effects</summary>
+              <label className="caps-toggle"><input type="checkbox" checked={!!spec.uppercase} onChange={e=>update({uppercase:e.target.checked})}/> All caps</label>
+              <label>Text outline · {spec.stroke??0}%<input type="range" min={0} max={10} value={spec.stroke??0}
+                onChange={e=>update({stroke:+e.target.value})}/></label>
+              {!!spec.stroke&&<label>Outline color<input type="color" value={spec.strokeColor??'#201736'} onChange={e=>update({strokeColor:e.target.value})}/></label>}
+            </details>
           </>}
           <div className="pair">
             {text&&<label>Text color<input type="color" value={spec.ink} onChange={e=>update({ink:e.target.value})}/></label>}
             {!plain&&<label>Shape color<input type="color" value={spec.fill} onChange={e=>update({fill:e.target.value})}/></label>}
           </div>
+          <div className="pair">
+            <label>Palette<select value={palette} onChange={e=>setPalette(e.target.value)}>
+              {Object.keys(palettes).map(p=><option key={p}>{p}</option>)}
+            </select></label>
+            <label>Apply color to<select value={colorKey} onChange={e=>paint(e.target.value as typeof target)}>
+              {text&&<option value="ink">Text</option>}
+              {!plain&&<option value="fill">Shape</option>}
+              {text&&!!spec.stroke&&<option value="strokeColor">Outline</option>}
+            </select></label>
+          </div>
+          <div className="design-colors">{palettes[palette].map(color=>
+            <button type="button" key={color} title={'Use '+color} aria-pressed={spec[colorKey]===color}
+              style={{background:color}} onClick={()=>update({[colorKey]:color})}/>)}</div>
           <label>Longest side (mm)<input type="number" required name="length" min="1" max="500" step="any"
             defaultValue={item?Math.max(item.w,item.h):60}/></label>
           {!!reset&&<small>Updating the source resets the crop and mask. Undo restores them.</small>}

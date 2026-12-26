@@ -37,7 +37,17 @@ nav .lucide {width:21px;height:21px}
 .toolbar button {white-space:nowrap}
 .stage {overscroll-behavior:contain;scrollbar-width:thin}
 .design-dialog[role=dialog] {width:min(820px,96%);max-height:94dvh}
-.design-dialog form {display:grid;grid-template-columns:1fr minmax(300px, .94fr);gap:22px;margin-top:16px}
+.design-dialog form {display:grid;grid-template-columns:1fr minmax(300px, .94fr);gap:22px;margin-top:16px;align-items:start}
+.design-dialog .design-proof {position:sticky;top:0;height:min(65dvh,460px)}
+.design-proof span {pointer-events:none}
+.element-actions {display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.element-placement {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;font-size:12px}
+.design-fields .caps-toggle {display:flex;align-items:center;margin:10px 0}
+.design-fields .caps-toggle input[type=checkbox] {width:18px}
+.design-fields summary {cursor:pointer;font-weight:600;padding-block:5px}
+.design-colors {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;max-height:110px;overflow:auto;padding:3px}
+.design-fields .design-colors button {min-height:30px;border-radius:50%;border:1px solid #17123621;aspect-ratio:1}
+.design-fields .design-colors button[aria-pressed=true] {outline:2px solid #332662;outline-offset:1px;box-shadow:inset 0 0 0 2px white}
 .design-proof {display:grid;place-items:center;position:relative;border-radius:16px;background:repeating-conic-gradient(#faf9ff 0 25%,#edebf5 0 50%) 0/22px 22px;min-height:200px}
 .design-proof img {position:absolute;inset:10%;width:80%;height:80%;object-fit:contain}
 .design-proof span {position:relative;padding:8px 12px;background:white;border-radius:10px;max-width:90%;font-size:13px}
@@ -53,7 +63,7 @@ nav .lucide {width:21px;height:21px}
 .design-fields button[aria-pressed=true] {background:#eee8ff;color:#5122bc;box-shadow:inset 0 0 0 1px #cfc0fc}
 @media(max-width:680px){
   .design-dialog form {grid-template-columns:minmax(0,1fr);gap:14px}
-  .design-proof {position:sticky;top:-16px;z-index:1;min-height:clamp(96px,22dvh,180px)}
+  .design-dialog .design-proof {top:-16px;z-index:1;min-height:96px;height:clamp(96px,22dvh,180px)}
   .design-fields textarea {font-size:16px}
 }
 .mm-ruler {position:absolute;display:block;color:#69647b;background:#f9f9fd;cursor:crosshair;user-select:none}

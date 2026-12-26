@@ -83,7 +83,13 @@ export async function POST(req:Request){
  const id=crypto.randomUUID(),path=resolve(dir,id+'.original')
  writeFileSync(path,body,{flag:'wx'})
  try{return Response.json(asset.parse({id,bytes:body.length,...JSON.parse(processImage('upload',id).toString())}))}
- catch{unlinkSync(path);return error('Use a valid RGB, grayscale or palette PNG, JPEG or WebP up to 16 MP and 8000 px per side. Check Python setup.')}
+ catch(e){
+   unlinkSync(path)
+   const message=e instanceof Error?e.message:''
+   if(message.includes('Output image exceeds 40 MP'))return error('The oriented output image exceeds 40 MP. Resize it before uploading.')
+   if(message==='Processing failed')return error('Could not process this image. Use a valid PNG, JPEG or WebP up to 16 MP and 8000 px per side. Check Python setup if the file meets those limits.')
+   return error('Use a valid PNG, JPEG or WebP up to 16 MP and 8000 px per side.')
+ }
  }
  const raw=JSON.parse(body.toString())
  if(action==='design'){
@@ -139,9 +145,11 @@ export async function POST(req:Request){
  if(mode==='cutline'||mode==='sheetCut')return new Response(result.toString(),{headers:{'Content-Type':'image/svg+xml','Content-Disposition':'attachment; filename="cutline.svg"'}})
  return png(result)
  }
- }catch{
+ }catch(e){
  if(action==='projects'||action==='drafts'||action==='clear'||action==='discard')return error('Local write failed. Check project data and available storage.')
- return error('Check project values, source files and output dimensions (40 MP maximum).')}
+ if(action==='render')return error('Check project values, source files and output dimensions (40 MP maximum).')
+ if(action==='design')return error(e instanceof Error?e.message:'Design could not be rendered. Check project values, source files and output dimensions (40 MP maximum).')
+ return error('Unknown action')}
  return error('Unknown action')
 }
 

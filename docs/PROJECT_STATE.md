@@ -118,3 +118,6 @@ Root npm.cmd run check passed TypeScript, lint and 17 Node tests. npm.cmd run bu
 Vercel and Lambda default to the OS temporary directory under stickup-studio. STUDIO_DATA overrides this and must be writable. Temporary uploads and SQLite records are instance-local and can disappear on cold starts. Use a persistent writable volume on a stateful host for durable saves. Serverless imports use Sharp. Design, extraction and exports still require the Python worker.
 
 Verified upload, original bytes, PNG retrieval and drafts with an unwritable working directory and no Python executable. Local Next production HTTP round trips passed for generated JPEG and PNG sheets. The existing Node suite passed plus the separate serverless regression. The unchanged Python suite had 30 passes, one skip and five design failures involving text bounds, outlines and composition.
+
+## Python deployment
+See DEPLOYMENT.md for the single-container Next.js and Python setup with a Docker volume. The Node suite passed 18 tests. Local production requests exercised design, upload, detection, preview, single and sheet PNG, and SVG cutlines. The serverless-only configuration still lacks a Python runtime. Existing design test failures listed above remain separate from packaging.

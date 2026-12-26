@@ -9,6 +9,7 @@ import { place } from '../packing';
 import { PrintHelp } from './PrintHelp';
 import { ProjectLibrary } from './ProjectLibrary';
 import { ExportPanel } from './ExportPanel';
+import {DesignDialog} from './DesignDialog';
 
 export function Dialogs() {
   const {
@@ -30,6 +31,7 @@ export function Dialogs() {
     choose
   } = useEditor();
   if(modal==='Custom size'&&selectedItem)return <CustomSize item={selectedItem}/>
+  if(modal==='New design'||modal==='Edit design')return <DesignDialog item={modal==='Edit design'?selectedItem:undefined}/>
   return <>{modal === 'Enhance' && selectedItem ? <Enhance item={selectedItem} doc={doc} close={() => open('')} apply={(enhance, scope) => {
     const patch={items:updateTargets(items,selectedItem,selectedIds,scope,{enhance})}
     if(scope==='one')change(patch)

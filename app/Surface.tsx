@@ -28,7 +28,7 @@ export default function Surface({
   marked: boolean;
   group:boolean;
   offset?:{dx:number,dy:number};
-  previewMove:(offset?:{id:string,dx:number,dy:number})=>void;
+  previewMove:(offset?:{id:string,dx:number,dy:number},bypass?:boolean)=>{dx:number,dy:number};
   moveSelection:(dx:number,dy:number)=>void;
   selected: boolean;
   select: (additive?:boolean) => void;
@@ -139,7 +139,8 @@ export default function Surface({
       };
     });
   }
-  return <div role="button" aria-pressed={marked} tabIndex={0} aria-label={'Select sticker ' + id.slice(0, 4)} className={'object ' + (selected ? 'selected ' : marked ? 'marked ' : '') + (draft && !group && doc.sheet && !fits(draft, doc.items, doc.gap ?? 3) ? 'blocked' : '')} style={{
+  return <div role="button" aria-disabled={i.locked} aria-pressed={marked} tabIndex={i.locked?-1:0} aria-label={'Select sticker ' + id.slice(0, 4)} className={'object ' + (selected ? 'selected ' : marked ? 'marked ' : '') + (draft && !group && doc.sheet && !fits(draft, doc.items, doc.gap ?? 3) ? 'blocked' : '')} style={{
+    pointerEvents:i.locked?'none':undefined,
     width,
     height,
     left: doc.sheet ? (a.x+(offset?.dx??0)) * scale : '50%',
@@ -199,14 +200,10 @@ export default function Surface({
       set({ ...i, angle: rotation(angle, current - start, e.shiftKey) });
     } else if (d.handle) {
       set(resize(i, d.handle, dx, dy, doc.sheet));
-    } else if (doc.sheet && group) {
-      previewMove({id,dx,dy});
-      set({...i,x:x+dx,y:y+dy});
-    } else if (doc.sheet) set({
-      ...i,
-      x: Math.max(0, Math.min(210, x + dx)),
-      y: Math.max(0, Math.min(297, y + dy))
-    });
+    } else if (doc.sheet) {
+      const delta=previewMove({id,dx,dy},e.altKey);
+      set({...i,x:x+delta.dx,y:y+delta.dy});
+    }
   }} onPointerCancel={() => {
     drag.current = null;
     previewMove();

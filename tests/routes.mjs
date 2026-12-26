@@ -69,6 +69,13 @@ test('local route integration with SQLite and Python',async()=>{
  const sheetCut=await api('render',{...doc,mode:'sheetCut',items:[cut,{...cut,id:crypto.randomUUID(),x:40}]})
  assert.match(sheetCut,/width="210.0000mm"/)
  assert.equal(sheetCut.match(/<path/g).length,2)
+ const visible={...cut,locked:true}
+ const hidden={...cut,id:crypto.randomUUID(),x:40,hidden:true}
+ for (const mode of ['sheet','sheetCut']) {
+   const expected=await api('render',{...doc,mode,items:[visible]})
+   const actual=await api('render',{...doc,mode,guides:[{axis:'x',at:105}],items:[visible,hidden]})
+   assert.deepEqual(actual,expected)
+ }
  const art=await api('render',{...doc,mode:'single',items:[cut]})
  const plain=await api('render',{...doc,mode:'single',items:[{...cut,cut:undefined}]})
  assert.deepEqual(art,plain)

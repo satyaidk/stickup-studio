@@ -2,10 +2,9 @@ import { useDraft } from './useDraft';
 import { activate, pagesOf, revisePages, type PageAction } from './pages';
 import { prepareBatch } from './previews';
 import type { Progress } from './components/BatchProgress';
-import { toggleSelection } from './scope';
 import { createContext, useContext, useRef, useEffect, useState, type ReactNode } from 'react';
-import { asset, project, quality, createItem, type Project, type Item } from './model';
-import { arrange, place, fits, paginate, placeCopies, translateSelection } from './packing';
+import { asset, project, quality, createItem, type Project, type Item, type Design } from './model';
+import { alignLayers, type Alignment, arrange, place, fits, paginate, placeCopies, translateSelection } from './packing';
 import { request, rememberRegions } from './apiClient';
 const initial: Project = {
   id: '',
@@ -74,25 +73,32 @@ function useStudioController() {
     background,
     ppi
   } = doc,
-    validIds = selection.filter(id => items.some(item => item.id === id)),
+    editable = items.filter(i=>!i.hidden&&!i.locked),
+    activeIds = selection.filter(id => editable.some(item => item.id === id)),
+    activeGroups = new Set(editable.filter(i=>i.groupId && activeIds.includes(i.id)).map(i=>i.groupId)),
+    validIds = [...editable.filter(i=>i.groupId && activeGroups.has(i.groupId) && !activeIds.includes(i.id)).map(i=>i.id),...activeIds],
     selectedItem = items.find(a => a.id === validIds.at(-1)) ?? (!sheet ? items.at(-1) : undefined),
     selectedIds = validIds.length ? validIds : selectedItem ? [selectedItem.id] : [],
     selectedIndex = selectedItem ? items.indexOf(selectedItem) : -1;
   const showSheet = sheet && (!focused || !selectedItem);
   function selectItem(id: string, additive = false) {
-    const ids = additive ? toggleSelection(selectedIds, id) : id ? [id] : [];
-    if (!ids.length || additive) setFocused(false);
+    const target=items.find(i=>i.id===id);
+    const ids = additive ? selectedIds.includes(id)
+      ? selectedIds.filter(key=>key!==id && !(target?.groupId && items.find(i=>i.id===key)?.groupId===target.groupId))
+      : [...selectedIds,id] : id ? [id] : [];
+    if (!ids.length || additive || target?.groupId) setFocused(false);
     if (ids.length!==1) setBrush('Move');
     setSelection(ids);
   }
   function selectAll() {
     if (!sheet || !items.length) return;
     setFocused(false);
-    setSelection(items.map(item=>item.id));
+    setSelection(editable.map(item=>item.id));
     choose('Layers');
   }
   function focusSticker() {
     if (!selectedItem) return;
+    if (selectedItem.groupId) return setError('Ungroup in Layers to focus on one sticker.');
     setSelection([selectedItem.id]);
     setFocused(true);
     setZoom(1);
@@ -100,6 +106,16 @@ function useStudioController() {
   }
   const gap = doc.gap ?? 3;
   const [allSize, setBatchSize] = useState(35);
+  const [snapping,setSnapping]=useState(true);
+  const [rulers,setRulers]=useState(false);
+  const [showGuides,setShowGuides]=useState(true);
+  function addGuide(axis:'x'|'y',at:number) {
+    const guides=doc.guides??[];
+    setShowGuides(true);
+    if(guides.some(g=>g.axis===axis && g.at===at))return;
+    if(guides.length>=40)return setError('Remove a guide before adding another. Each page holds 40.');
+    change({guides:[...guides,{axis,at}]});
+  }
   const conflict = sheet && items.some(a => !fits(a, items, gap));
   function layout(next: Item[], spacing = gap, label?: string) {
     if (next.length > 50) {
@@ -122,11 +138,12 @@ function useStudioController() {
   }
   function split(designs: Item[]) {
     const batch = [...items.slice(0,selectedIndex), ...designs, ...items.slice(selectedIndex+1)];
-    const packed = paginate(batch, gap);
+    const pinned = batch.some(a=>a.groupId || a.locked || a.hidden);
+    const packed = pinned ? paginate(designs,gap,items.filter(i=>i!==selectedItem)) : paginate(batch, gap);
     if (!packed) return setError('A sticker is too large for A4. Reduce its size first.');
     const pages = pagesOf(doc);
     const index = doc.pageIndex ?? 0;
-    pages.splice(index,1,...packed.map(items=>({items,gap,background})));
+    pages.splice(index,1,...packed.map(items=>({items,gap,background,guides:doc.guides})));
     const next = activate(doc,pages,index);
     if (!change({items:next.items, sheet:true, otherPages:next.otherPages, pageIndex:index}, [designs[0].id])) return;
     setZoom(1);
@@ -163,8 +180,8 @@ function useStudioController() {
     if (action==='delete' && target!==current) {
       next=activate(next,pagesOf(next),current-(target<current ? 1 : 0));
     }
-    const {background,gap,otherPages,pageIndex} = next;
-    if (!change({sheet:true,items:next.items,background,gap,otherPages,pageIndex}, next.items.slice(-1).map(item=>item.id))) return;
+    const {background,gap,guides,otherPages,pageIndex} = next;
+    if (!change({sheet:true,items:next.items,background,gap,guides,otherPages,pageIndex}, next.items.slice(-1).map(item=>item.id))) return;
     resetPageView(next);
   }
   function switchSheet() {
@@ -272,12 +289,18 @@ function useStudioController() {
     return true;
   }
   function edit(v: Partial<Item>, a = selectedItem) {
-    if (!a) return;
+    if (!a || a.locked || a.hidden) return;
     const wanted = {
       ...a,
       ...v
     };
-    const next = sheet ? place(wanted, items, gap) : wanted;
+    if (a.groupId && (wanted.x!==a.x || wanted.y!==a.y)) {
+      const moved=translateSelection(items,items.filter(i=>i.groupId===a.groupId).map(i=>i.id),wanted.x-a.x,wanted.y-a.y,gap);
+      if (!moved) return setError('No room to move the group here.');
+      return change({items:moved},[a.id]);
+    }
+    const next = sheet && !a.groupId ? place(wanted, items, gap) : wanted;
+    if (a.groupId && !fits(wanted,items,gap)) return setError('Ungroup or make room before changing the size.');
     if (!next) return setError('No room for that change. Reduce size or spacing, or arrange the sheet first.');
     change({
       items: items.map(b => b === a ? next : b)
@@ -313,6 +336,7 @@ function useStudioController() {
     file.current?.click();
   }
   function choose(p: string) {
+    if(p==='Arrange')setFocused(false);
     setBrush('Move');
     setOriginal(false);
     if (p === 'Extract' || p === 'Crop' || p === 'Enhance') {
@@ -334,6 +358,28 @@ function useStudioController() {
     if (!change({items:[...items,next],sheet:sheet || !!items.length},[a.id])) return;
     setFocused(false);
     choose('Select');
+    return true;
+  }
+  function applyDesign(spec:Design, image:Blob, size:number) {
+    const previous=modal==='Edit design'?selectedItem:undefined;
+    run('Preparing artwork',async()=>{
+      const file=new File([image],'design.png',{type:'image/png'});
+      const source=asset.parse(await (await request('assets',file)).json());
+      const ratio=size/Math.max(source.w,source.h);
+      const artwork={...createItem(source),design:spec,
+        w:Math.max(1,source.w*ratio),h:Math.max(1,source.h*ratio)};
+      if(!previous) {
+        if(add(artwork))open('');
+        return;
+      }
+      const replacement:Item={...previous,...artwork,id:previous.id,x:previous.x,y:previous.y,
+        angle:previous.angle,border:previous.border,color:previous.color,smooth:previous.smooth,
+        samples:undefined,trim:undefined,feather:undefined,region:undefined,joined:undefined,
+        scan:undefined,localMask:undefined,lasso:undefined};
+      const placed=sheet?place(replacement,items,gap):replacement;
+      if(!placed)throw Error('No room for this design. Reduce its size and try again.');
+      if(change({items:items.map(i=>i===previous?placed:i)}))open('');
+    });
   }
   function selectedArtwork() {
     return items.filter(item=>selectedIds.includes(item.id));
@@ -345,7 +391,11 @@ function useStudioController() {
   }
   function insertCopies(source:Item[]) {
     if (!source.length) return;
-    const copies=source.map(item=>({...item,id:crypto.randomUUID()}));
+    const groupIds=new Map<string,string>();
+    const copies=source.map(item=>{
+      if(item.groupId && !groupIds.has(item.groupId)) groupIds.set(item.groupId,crypto.randomUUID());
+      return {...item,id:crypto.randomUUID(),groupId:item.groupId && groupIds.get(item.groupId)};
+    });
     const next=placeCopies(items,copies,gap);
     if (!next) return setError('The whole selection needs more room. Add a page or reduce the selection.');
     if (!change({items:next,sheet:true},copies.map(item=>item.id))) return;
@@ -378,6 +428,23 @@ function useStudioController() {
     change({
       items: copy
     });
+  }
+  function toggleLayer(item:Item, field:'hidden'|'locked') {
+    const siblings=items.filter(i=>i===item || (item.groupId && i.groupId===item.groupId));
+    const next=items.map(i=>siblings.includes(i)?{...i,[field]:!item[field]}:i);
+    if (change({items:next},selectedIds.filter(id=>!siblings.some(i=>i.id===id)))) setFocused(false);
+  }
+  function groupLayers(ungroup=false) {
+    if (!sheet || selectedIds.length<2) return;
+    const groupId=ungroup?undefined:crypto.randomUUID();
+    change({items:items.map(i=>selectedIds.includes(i.id)?{...i,groupId}:i)});
+    setFocused(false);
+  }
+  function align(axis:'x'|'y', mode:Alignment) {
+    const next=alignLayers(items,selectedIds,axis,mode,gap);
+    if (!next) return setError('Not enough space. Move stickers apart or reduce the gap.');
+    if(next.some((i,n)=>i[axis]!==items[n][axis])) change({items:next});
+    setFocused(false);
   }
   async function run(label: string, task: () => Promise<void>) {
     setBusy(label);
@@ -475,6 +542,7 @@ function useStudioController() {
       if (e.ctrlKey || e.metaKey) {
         const action = ({
           ...(sheet && items.length ? {a:selectAll} : {}),
+          ...(sheet && selectedIds.length>1 ? {g:()=>groupLayers(e.shiftKey)} : {}),
           z: e.shiftKey ? redo : undo,
           y: redo,
           d: duplicate,
@@ -586,6 +654,7 @@ function useStudioController() {
     : doc===recovered ? 'Opened copy' : dirty ? draft.status : 'Local project';
   return {
     doc, goToPage, managePage, focusSticker, showSheet, moveSelection,
+    snapping,setSnapping,rulers,setRulers,showGuides,setShowGuides,addGuide,
     change,
     edit,
     items,
@@ -625,7 +694,7 @@ function useStudioController() {
     gap,
     layout,
     split,
-    layer,
+    layer, groupLayers, toggleLayer, align, editable,
     duplicate,
     clipboard,
     copied,
@@ -656,7 +725,7 @@ function useStudioController() {
     download,
     browse,
     file,
-    upload,
+    upload,applyDesign,
     switchSheet
   };
 }

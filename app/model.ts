@@ -10,8 +10,26 @@ export const asset = z.object({
   bytes: z.int().positive()
 });
 
+export const design = z.object({
+  text:z.string().max(160).refine(s=>s.split('\n').length<=5),
+  font:z.enum(['Sans','Serif','Mono']),
+  bold:z.boolean(), italic:z.boolean(),
+  align:z.enum(['left','center','right']),
+  shape:z.enum(['Text only','Label','Circle','Square','Star','Seal','Heart']),
+  ink:z.string().regex(/^#[\da-f]{6}$/i),
+  fill:z.string().regex(/^#[\da-f]{6}$/i),
+  scale:z.int().min(30).max(100),
+  spacing:z.int().min(0).max(100)
+}).refine(d=>d.shape!=='Text only'||!!d.text.trim())
+export type Design=z.infer<typeof design>
+
 export const item = z.object({
+  design:design.optional(),
   id: z.uuid(),
+  groupId: z.uuid().optional(),
+  locked: z.boolean().optional(),
+  hidden: z.boolean().optional(),
+  layerName: z.string().trim().min(1).max(60).optional(),
   asset,
   x: z.number().min(-500).max(800),
   y: z.number().min(-500).max(800),
@@ -56,6 +74,10 @@ export const item = z.object({
 });
 
 const page = z.object({
+  guides: z.array(z.discriminatedUnion('axis',[
+    z.object({axis:z.literal('x'),at:z.number().min(0).max(210)}),
+    z.object({axis:z.literal('y'),at:z.number().min(0).max(297)})
+  ])).max(40).optional(),
   background: z.object({
     mode: z.enum(['transparent', 'solid']),
     color: z.string().regex(/^#[\da-f]{6}$/i)

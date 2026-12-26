@@ -16,9 +16,12 @@ def upload(key):
 
 
 if __name__ == '__main__':
-    key = sys.stdin.read()
+    key = sys.stdin.buffer.read().decode('utf-8')
     if sys.argv[1] == 'upload':
         print(json.dumps(upload(key)))
+    elif sys.argv[1] == 'design':
+        from design import artwork
+        artwork(json.loads(key)).save(sys.stdout.buffer, 'PNG', compress_level=2)
     else:
         from render import render
         render(json.loads(key), sys.argv[1])

@@ -71,7 +71,7 @@ export function Header() {
     <button className="ml-auto" title="Print help" onClick={() => open('Print help')}>
       <CircleHelp />
     </button>
-    <button aria-label="Export" className="primary" disabled={!items.length} onClick={() => open('Export artwork')}>
+    <button aria-label="Export" className="primary" disabled={!items.some(i=>!i.hidden)} onClick={() => open('Export artwork')}>
       <Download /><span>Export</span></button>
   </header>;
 }

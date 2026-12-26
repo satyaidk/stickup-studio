@@ -94,3 +94,27 @@ Stage after precision extraction. MaskPanel and Surface support picking connecte
 Root npm.cmd run check passed TypeScript, lint and 14 Node tests. npm.cmd run build passed. python -m pytest services passed 23 with one skipped. Chrome passed eight editor scenarios with intercepted APIs and three production scenarios against temporary SQLite in tests/browser/recovery.cjs. The new mask check verified saved settings and compared transparency at three locations in the canvas preview and individual PNG. Python tests cover enclosed colors, alpha barriers, crop bounds, edge trimming, feathering, soft erase, restore and original file integrity.
 
 Generated art only. Color picking uses a fixed tolerance, not semantic object recognition. Next check rotated crops on touch hardware in tests/browser, evaluate actual paper shadows in services/image-service/test_background.py and improve mask feedback for complex backgrounds in app/components/MaskPanel.tsx.
+
+## A4 layers and alignment | 2026-12-26
+
+Stage. app/components/LayersPanel.tsx and app/editor.tsx now support names, locking, visibility, page-local grouping, independent group copies, Ctrl/Cmd+G and Shift to ungroup. app/packing.ts aligns rotated print bounds to margins or selection and distributes three or more units. Locked, hidden and grouped stickers remain fixed during auto-arrange. Hidden artwork reserves space. Next filters hidden items before Python renders the A4 PNG or SVG. See EDITOR.md. Start with npm.cmd run dev from root, no new configuration.
+
+Root npm.cmd run check passed types, lint and 15 Node tests including geometry and hidden-layer export comparisons. npm.cmd run build passed. python -m pytest services passed 23 with one skip. Chrome passed nine editor scenarios with intercepted APIs. Three production flows passed in tests/browser/recovery.cjs. The fourth initially timed out matching a layer label containing group text, then passed in isolation after targeting the accessible checkbox name. Reopening via SQLite retained name, position, lock, visibility and group selection.
+
+Groups have one level. Physical touch and print output remain unverified. Next check narrow-screen controls in app/components/LayersPanel.tsx, add live snapping guides in app/Surface.tsx and cover group moves across pages in tests/browser/editor.cjs.
+
+## A4 precision placement | 2026-12-26
+
+Stage after layers. app/packing.ts snaps rotated selection bounds to visible art, minimum spacing, page center, print margins and visible custom guides within five screen pixels. Arrange provides exact center coordinates, snap controls, ruler visibility and page-specific guides. app/components/Rulers.tsx supports click placement. app/pages.ts carries guides into new and duplicated sheets. View toggles are session settings. No new environment variables. Run npm.cmd run dev from root with existing Node and Python setup.
+
+Root npm.cmd run check passed TypeScript, lint and 17 Node tests including byte comparisons of guided and unguided PNG and SVG output. npm.cmd run build passed. python -m pytest services passed 23 with one skip. Chrome passed ten intercepted editor scenarios including ruler placement, snapping, Alt bypass and undo. Four production scenarios passed against temporary SQLite, including a 55.25 mm guide on a blank second page preserved through recovery and saving a copy. Browser prerequisites are in TEST_PLAN.md.
+
+Physical touch and print alignment remain unverified. Next check narrow screens in app/components/ArrangePanel.tsx, add drag repositioning for guides in app/components/Rulers.tsx and cover multi-page group transfers in tests/browser/editor.cjs.
+
+## Editable text and shape stickers | 2026-12-26
+
+Stage after precision placement. The new Design tool and welcome action open app/components/DesignDialog.tsx. Next validates design metadata and owns storage. services/image-service/design.py renders text or six shapes with optional lettering. Applying the preview stores a new immutable PNG plus editable settings. Updating preserves longest side, rotation and outline, resets masks and crops, and can be undone. Start with npm.cmd run dev from root. No new environment variables. Font rendering expects local Arial, Georgia and Courier New or their DejaVu fallbacks. See EDITOR.md and API_CONTRACTS.md.
+
+Root npm.cmd run check passed lint, types and 17 Node tests. npm.cmd run build passed. python -m pytest services passed 32 with one skip. Nine new Python cases check type bounds and shape silhouettes. Chrome passed ten editor scenarios and all five production flows. The design flow used a 320 px viewport, accented multiline text, a 45 mm seal, save, reopen, edit, undo and A4 rendering with a plain star. An initial mask comparison sampled the original before preview completion. Waiting for the brush response and displayed image fixed the timing and the full production suite passed.
+
+One text block and shape per sticker. Glyph coverage varies by installed font. Physical print and touch behavior remain unverified. Next cover missing glyph feedback in services/image-service/design.py, add reusable palettes in app/components/DesignDialog.tsx and plan multi-element composition in app/model.ts.

@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process'
 import {mkdirSync,readFileSync,writeFileSync,unlinkSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {z} from 'zod'
-import {project,asset} from '../../model'
+import {project,asset,design} from '../../model'
 
 const dir=resolve(process.env.STUDIO_DATA || 'data')
 function database(){
@@ -86,6 +86,11 @@ export async function POST(req:Request){
  catch{unlinkSync(path);return error('Use a valid RGB, grayscale or palette PNG, JPEG or WebP up to 16 MP and 8000 px per side. Check Python setup.')}
  }
  const raw=JSON.parse(body.toString())
+ if(action==='design'){
+   const spec=design.parse(raw)
+   mkdirSync(dir,{recursive:true})
+   return png(processImage('design',JSON.stringify(spec)))
+ }
  if(action==='drafts'||action==='discard'||action==='clear'){
    const id=z.uuid().parse(url.searchParams.get('id')),seq=sequence(url)
    const json=action==='drafts'?JSON.stringify(project.parse(raw)):null
@@ -124,6 +129,10 @@ export async function POST(req:Request){
  }
  if(action==='render'&&doc.items.length){
  const mode=z.enum(['single','hd','fourK','compare','sheet','preview','previews','detect','cutline','sheetCut']).parse(raw.mode)
+ if(mode==='sheet'||mode==='sheetCut'){
+   doc.items=doc.items.filter(i=>!i.hidden)
+   if(!doc.items.length)return error('Show a layer before exporting this page.')
+ }
  if(mode==='previews'&&doc.items.length>8)return error('Preview batch too large')
  const result=processImage(mode,JSON.stringify(doc))
  if(mode==='detect'||mode==='previews')return Response.json(JSON.parse(result.toString()))

@@ -58,3 +58,27 @@ After a committed edit, wait for Draft saved in the header. Autosave targets a s
 Open project lists recovery drafts separately from manual saves. Review recovery drafts is also offered on startup when drafts exist. Open a draft to work on a copy and save it explicitly when ready. The original draft remains available until removed using its trash button and confirmation. Save (Ctrl+S or Cmd+S) updates the current saved project and clears its active editing draft. History beside a project opens earlier saves as independent copies. The displayed archive time is when an older save was superseded. Save a copy in Open project switches to a separate saved project with fresh undo history. This also resolves a two-tab save conflict.
 
 These records reference the installation's local artwork. They do not replace a backup of the SQLite database and asset files. Earlier saves currently have no automatic expiration.
+
+## A4 layers
+
+Choose Layers to name a sticker, move it forward or back, or select several with the checkboxes. Ctrl/Cmd+G groups the current selection. Add Shift to ungroup. A group moves as one unit. Grouping several groups combines them into one level. Copies receive independent group IDs.
+
+Use the eye and padlock for the whole group or a single ungrouped sticker. Hidden layers keep their place and disappear from the sheet, thumbnails and A4 exports. Locked layers print normally and stay out of editing selections. Auto-arrange keeps grouped, locked and hidden artwork in place.
+
+Align one unit to the printable page or several to their shared bounds. Space X and Space Y distribute three or more units with equal gaps, including rotated borders. If alignment conflicts with another sticker or the minimum gap, the editor leaves the layout intact.
+
+## Precision placement
+
+On an A4 sheet, open Arrange. Enter X and Y in millimeters from the top left of the page to the center of the sticker or selection, then choose Apply position. The selection stays together. The editor rejects positions that break the print margin or minimum spacing.
+
+Snap while dragging is enabled by default. Pink lines show alignment with page margins, page centers, other visible stickers, spacing and custom guides. Hold Alt while dragging to bypass snapping. Keyboard nudges and numeric positioning bypass it automatically.
+
+Enable Show mm rulers to click a position along the top or left ruler. Use Add guide for a decimal coordinate. A vertical line uses X from the left, a horizontal line uses Y from the top. Click a guide tag to remove it. Undo restores removed guides. Hiding custom guides also disables snapping to them.
+
+Each page holds up to 40 guides. New and duplicated pages inherit the current guides and can then be edited independently. Guide locations are saved with the project. Display and snapping switches last for the current session. Rulers and guides are omitted from PNG and SVG output.
+
+## Create text and shape stickers
+
+Choose Design or Create with text and shapes. Pick Text only for transparent lettering. For a plain shape, clear the text and select a shape. A combined label can hold up to five lines and 160 characters. Use line breaks to control wrapping. Alignment positions shorter lines relative to the longest line. Text size is relative to the space inside the shape.
+
+Set the longest artwork side in mm before adding. Select one design and choose Edit design in Properties to change it later. Updating the source clears pixel masks and crops. Undo restores the previous artwork. The outline and rotation stay in place. Text and its shape form one sticker. Saved artwork prints from the stored PNG even if the local fonts change.

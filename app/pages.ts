@@ -2,15 +2,15 @@ import type {Project, SheetPage} from './model'
 
 export function pagesOf(doc: Project) {
   const pages = [...(doc.otherPages ?? [])]
-  const {items, background, gap} = doc
-  pages.splice(doc.pageIndex ?? 0, 0, {items, background, gap})
+  const {items, background, gap, guides} = doc
+  pages.splice(doc.pageIndex ?? 0, 0, {items, background, gap, ...(guides ? {guides} : {})})
   return pages
 }
 
 export function activate(doc: Project, pages: SheetPage[], index: number): Project {
   if (!pages[index]) throw new RangeError('Page does not exist')
-  const {items, background, gap} = pages[index]
-  return {...doc, sheet:true, pageIndex:index, items, background, gap,
+  const {items, background, gap, guides} = pages[index]
+  return {...doc, sheet:true, pageIndex:index, items, background, gap, guides,
     otherPages:pages.filter((_,i)=>i!==index)}
 }
 

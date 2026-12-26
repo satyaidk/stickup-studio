@@ -27,6 +27,16 @@ test('legacy sheets, blank pages, independent duplicates, reorder, save and dele
   assert.equal(project.safeParse({...doc,pageIndex:2}).success,false)
 })
 
+test('guides follow pages and can be edited independently',()=>{
+ const guides=[{axis:'x',at:40.5},{axis:'y',at:222}]
+ const book=revisePages({...doc,guides},'duplicate')
+ assert.deepEqual(book.guides,guides)
+ const revised=project.parse({...book,guides:[]})
+ assert.deepEqual(activate(revised,pagesOf(revised),0).guides,guides)
+ assert.deepEqual(revisePages(revised,'earlier').guides,[])
+ assert.equal(project.safeParse({...doc,guides:[{axis:'x',at:220}]}).success,false)
+})
+
 test('batch overflow preserves size and every identity across A4 sheets',()=>{
   const batch=Array.from({length:56},()=>({...sticker,id:crypto.randomUUID(),w:62,h:70}))
   const pages=paginate(batch,3)

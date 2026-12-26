@@ -11,6 +11,6 @@ export function updateTargets(items: Item[], active: Item, ids: string[], scope:
   const selected = new Set(ids)
   return items.map(item => {
     const applies = scope === 'all' || (scope === 'one' ? item.id === active.id : selected.has(item.id))
-    return applies ? {...item, ...patch} : item
+    return applies && !item.locked && !item.hidden ? {...item, ...patch} : item
   })
 }

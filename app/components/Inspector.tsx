@@ -32,8 +32,8 @@ export function Inspector({close}:{close:()=>void}) {
       {panel === 'Outline' && <OutlinePanel />}
     </>}
     {panel==='Layers' && items.length>0 && <LayersPanel/>}
-    {panel==='Arrange' && items.length>0 && <ArrangePanel />}
-    {sheet && !selectedItem && (!items.length || panel!=='Arrange') && <SheetBackground />}
+    {panel==='Arrange' && (sheet || items.length>0) && <ArrangePanel />}
+    {sheet && !selectedItem && panel!=='Arrange' && <SheetBackground />}
     <PrintSettings />
   </aside>;
 }

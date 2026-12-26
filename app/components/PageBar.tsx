@@ -9,7 +9,7 @@ function Thumbnail({page}:{page:SheetPage}) {
   return <span aria-hidden="true" className="page-preview" style={{
     backgroundColor:page.background?.mode==='solid'?page.background.color:'#fff'
   }}>
-    {page.items.map(item=>{
+    {page.items.filter(i=>!i.hidden).map(item=>{
       const [l,t,r,b] = item.crop
       const parts = item.region ? [item.region,...(item.joined??[])] : []
       const clips = parts.flatMap(([x,y,w,h])=>{

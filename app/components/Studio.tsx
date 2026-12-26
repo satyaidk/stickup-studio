@@ -33,7 +33,7 @@ export function Studio() {
     (dialog.querySelector<HTMLElement>('[data-initial-focus=true]') ?? dialog).focus({preventScroll:true});
     function cycle(e: KeyboardEvent) {
       if (e.key !== 'Tab' || !dialog) return;
-      const targets = Array.from(dialog.querySelectorAll<HTMLElement>('button,input,select,summary,[tabindex="0"]'))
+      const targets = Array.from(dialog.querySelectorAll<HTMLElement>('button,input,textarea,select,summary,[tabindex="0"]'))
         .filter(el => !el.matches(':disabled,details:not([open]) button') && el.getClientRects().length);
       const first = targets[0], last = targets.at(-1);
       if (!first || !last) return;

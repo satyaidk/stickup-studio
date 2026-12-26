@@ -1,1 +1,3 @@
 Read agent.md, docs/PROJECT_STATE.md and docs/HANDOFF.md before work. Check git status -sb. Next owns storage, Python processes pixels. Preserve originals and physical units. Run npm.cmd run check and npm.cmd run build from the repository root, and python -m pytest services from root. Update both handoff documents with evidence before finishing.
+
+For every change, update the relevant documentation in the same PR, including the handoff and project state. Record user-visible behavior, configuration, verification and remaining limitations. Update docs/DEPLOYMENT.md and docs/RAILWAY.md whenever hosting or storage requirements change.

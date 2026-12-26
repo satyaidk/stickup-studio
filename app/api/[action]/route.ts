@@ -42,11 +42,10 @@ function processImage(action:string,input:string){
  return child.stdout
 }
 export async function GET(req:Request){
- const url=new URL(req.url),id=url.searchParams.get('id')
+ const url=new URL(req.url),action=url.pathname.split('/').filter(Boolean).at(-1),id=url.searchParams.get('id')
  try{
  if(id)z.uuid().parse(id)
- if(url.pathname.endsWith('/assets')&&id)return png(readFileSync(resolve(dir,id+'.png')))
- const action=url.pathname.split('/').pop()
+ if(action==='assets'&&id)return png(readFileSync(resolve(dir,id+'.png')))
  if(!['projects','drafts','versions'].includes(action??''))return error('Unknown route')
  const db=database()
  try{
@@ -71,7 +70,7 @@ export async function GET(req:Request){
  }catch{return error('File or project unavailable')}
 }
 export async function POST(req:Request){
- const url=new URL(req.url),action=url.pathname.split('/').pop()
+ const url=new URL(req.url),action=url.pathname.split('/').filter(Boolean).at(-1)
  if(req.headers.get('origin')&&req.headers.get('origin')!==url.origin&&new URL(req.headers.get('origin')!).host!==req.headers.get('host'))return error('Invalid origin')
  const max=action==='assets'?10485760:2097152
  if(action!=='assets'&&!Number(req.headers.get('content-length')))return error('Missing request body')

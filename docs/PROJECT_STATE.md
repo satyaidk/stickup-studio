@@ -140,3 +140,11 @@ Standalone text now uses tight bounds with a transparent edge. Shape rendering i
 Verified with Node 24.22.3, Python 3.12.14 and repository-pinned runtime dependencies. npm run check passed 18 tests plus TypeScript and lint. npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 36 tests. The editor suite passed all ten scenarios and the recovery suite passed all six. Testing used local disposable storage.
 
 Continue Phase 1 with scene transforms and saved-project lifecycle. Public multi-user hosting remains gated on authentication and ownership. Mixed-media silhouettes, paper variants and PDF remain implementation milestones.
+
+## 2026-12-26 Editor orientation, project Trash and extraction
+
+The development branch now supports horizontal and vertical sticker flips, recoverable project Trash and separation of up to four designs joined by narrow connections. Flips are editable, undoable and persisted. The renderer mirrors before rotation. Trash preserves asset files and archive history, and revision checks reject stale changes. Existing saved scan modes keep their prior behavior.
+
+Checks passed in the production build against disposable local data. npm run check passed TypeScript, lint and 18 Node tests. npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 38 tests. Installed Chromium passed ten editor interaction scenarios and seven recovery scenarios, including mirrored artwork and Trash, and multi-sticker detection through A4 export.
+
+No dependencies or environment settings were added. The changes are local. The audit retains the remaining work for richer composition, page formats, print-ready PDF and private project access.

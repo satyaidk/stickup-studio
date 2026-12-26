@@ -42,8 +42,8 @@ def scan_mask(rgba, mode):
     return ((delta > threshold) & (alpha > 5)).astype(np.uint8)
 
 
-def split_bridge(contour):
-    """Partition the original pixels only when erosion finds two substantial cores."""
+def split_bridge(contour, max_pieces=2):
+    """Partition the original pixels when erosion finds substantial cores."""
     x, y, w, h = cv2.boundingRect(contour)
     if min(w, h) < 16:
         return [contour]
@@ -53,12 +53,12 @@ def split_bridge(contour):
     core = cv2.erode(area, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*radius+1,)*2),
                      borderType=cv2.BORDER_CONSTANT, borderValue=0)
     count, labels, stats, _ = cv2.connectedComponentsWithStats(core)
-    if count != 3 or min(stats[1:, cv2.CC_STAT_AREA]) < .12*area.sum():
+    if not 2 <= count - 1 <= max_pieces or min(stats[1:, cv2.CC_STAT_AREA]) < .12*area.sum():
         return [contour]
     del labels
     _, nearest = cv2.distanceTransformWithLabels(1-core, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_CCOMP)
     pieces = []
-    for label in (1, 2):
+    for label in range(1, count):
         part = ((nearest == label) & (area > 0)).astype(np.uint8)
         shapes, _ = cv2.findContours(part, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE, offset=(x,y))
         if len(shapes) != 1:
@@ -109,8 +109,9 @@ def regions(image, mode='auto'):
             contours.extend(shape)
     parts = sorted((c for c in contours if cv2.contourArea(c) >= minimum),
                    key=cv2.contourArea, reverse=True)[:200]
-    if mode == 'bridge':
-        candidates = [piece for c in parts for piece in split_bridge(c)]
+    if mode in ('bridge', 'bridge-multi'):
+        max_pieces = 2 if mode == 'bridge' else 4
+        candidates = [piece for c in parts for piece in split_bridge(c, max_pieces)]
         if len(candidates) <= 200:
             parts = candidates
     # Read sheets from top to bottom, then left to right within a row.

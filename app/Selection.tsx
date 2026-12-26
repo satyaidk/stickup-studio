@@ -359,7 +359,7 @@ export function Selection({
               <select value={scan} onChange={e=>rescan(e.target.value as typeof scan)}>
                 <option value="auto">Separate stickers</option>
                 <option value="separate">Separate touching corners</option>
-                <option value="bridge">Split narrow connections</option>
+                <option value="bridge-multi">Split narrow connections</option>
                 <option value="detail">Find faint or small details</option>
                 <option value="group">Join nearby pieces</option>
               </select>

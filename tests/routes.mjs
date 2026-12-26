@@ -114,6 +114,23 @@ test('local route integration with SQLite and Python',async()=>{
  const book={...doc,sheet:true,pageIndex:1,otherPages:[{items:[i],gap:4}]}
  await api('projects',book)
  assert.deepEqual(await api('projects?id='+doc.id),book)
+ const [entry]=await api('projects')
+ const trashPath='trash-project?id='+doc.id
+ const restorePath='restore-project?id='+doc.id
+ await assert.rejects(api(trashPath+'&base=0',{}),/updated/)
+ assert.equal((await api('projects')).length,1)
+ await api(trashPath+'&base='+entry.revision,{})
+ assert.deepEqual(await api('projects'),[])
+ const [removed]=await api('projects?trash=1')
+ assert.equal(removed.id,doc.id)
+ await assert.rejects(api('projects?id='+doc.id),/Trash/)
+ await assert.rejects(api('projects',doc),/Trash/)
+ await assert.rejects(api(restorePath+'&base='+entry.revision,{}),/updated/)
+ await api(restorePath+'&base='+removed.revision,{})
+ assert.deepEqual(await api('projects?trash=1'),[])
+ assert.deepEqual(await api('projects?id='+doc.id),book)
+ await assert.rejects(api('projects?base='+entry.revision,doc),/newer save/)
+
  doc.items=[i]
  for(const [mode,w,h] of [['single',591,591],['sheet',2480,3508],['preview',850,850]]){
  const out=await api('render',{...doc,mode})

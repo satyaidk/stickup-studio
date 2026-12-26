@@ -31,3 +31,11 @@ POST /api/assets accepts raw image bytes up to 10 MiB, including requests withou
 The Docker service uses the Python worker for imports and processing. The serverless fallback imports via Sharp and uses temporary storage by default. Design and render actions still require Python. Design preview failures are displayed in the editor. See [deployment](DEPLOYMENT.md) for storage requirements.
 
 POST requests can stream with or without Content-Length. Next reads at most the configured payload budget into its request buffer and cancels the read if a chunk crosses it. The limits remain 10 MiB for images and 2 MiB for other actions. Empty requests return a missing-body error. These size limits are independent of decoded image dimensions.
+
+## Orientation and Trash
+
+Optional item flags `flipX` and `flipY` reflect the cropped, masked artwork before placement rotation. Missing flags default to false. Crop, scan and brush coordinates continue to reference the original asset. PNG and SVG share the same final orientation.
+
+Saved project list entries include `revision`. POST `/api/trash-project?id=UUID&base=N` moves the saved project to Trash and archives the current revision. GET `/api/projects?trash=1` lists trashed entries with their current revision and removal time. POST `/api/restore-project?id=UUID&base=N` restores the same ID. Both POST bodies are empty JSON objects. Stale changes return HTTP 409. Writes to a trashed project also return 409 and can be saved under a new ID. Assets and draft recovery are independent of Trash.
+
+New scans use `bridge-multi` for the Split narrow connections mode. It can partition a contour into two to four substantial connected cores without shrinking the source pixels. The earlier `bridge` value still uses its original two-core limit so saved region boxes continue to resolve. Both modes use source-pixel coordinates.

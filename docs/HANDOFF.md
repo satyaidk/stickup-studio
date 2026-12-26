@@ -168,3 +168,11 @@ Verification from the root with the Python virtual environment active:
 - node tests/browser/editor.cjs passed ten subtests and the parent test. node tests/browser/recovery.cjs passed six tests with the installed Chromium. Both used disposable server storage.
 
 Finish Phase 1 with flip behavior, transform consistency and saved-project lifecycle. Verify production volume permissions and access before introducing real user data. Release still requires unified mixed-media silhouettes, configurable paper and print-ready PDF. Railway production was outside this validation run.
+
+## 2026-12-26 Phase 1 editor reliability and Phase 2 extraction increment
+
+Branch codex/studio-development-audit extends the audit commit d50f557. See API_CONTRACTS.md for orientation, the additive project_trash table and revision rules, and the new bridge-multi scan mode. EDITOR.md and DEVELOPMENT_GUIDE.md cover use and verification. Existing saved crops, masks and scan modes retain their source coordinate system.
+
+Verified with the repository's Python environment active and `STUDIO_DATA` pointing to a disposable directory. `npm run check` passed TypeScript, lint and 18 Node tests. `npm run build` passed. `STUDIO_TEST_API=1 python -m pytest services -q` passed 38 tests. With `STUDIO_BROWSER_EXECUTABLE=/usr/bin/chromium` and Playwright available, `node tests/browser/editor.cjs` passed ten scenarios and `node tests/browser/recovery.cjs` passed seven. No suite failures or skips in this final run.
+
+Next priorities are broader real-scan fixtures and worker cancellation, editable mixed-media composition with unified silhouette geometry, then configurable pages and dimension-verified PDF. Public release still requires project ownership and deployment verification. This increment has no new environment variables and remains local for review.

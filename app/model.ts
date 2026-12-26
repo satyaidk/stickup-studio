@@ -48,6 +48,8 @@ export const item = z.object({
   w: mm,
   h: mm,
   angle: z.number().min(-360).max(360),
+  flipX: z.boolean().optional(),
+  flipY: z.boolean().optional(),
   crop: z.tuple([fraction, fraction, fraction, fraction]).refine(([l, t, r, b]) => l + r < .99999 && t + b < .99999),
   outline: z.object({
     width: z.number().min(0).max(10),
@@ -60,7 +62,7 @@ export const item = z.object({
     noise: z.int().min(0).max(100),
     sharp: z.int().min(0).max(100)
   }).optional(),
-  scan: z.enum(['legacy','auto','detail','group','separate','bridge']).optional(),
+  scan: z.enum(['legacy','auto','detail','group','separate','bridge','bridge-multi']).optional(),
   lasso: z.array(z.tuple([fraction, fraction])).min(3).max(2048).optional(),
   localMask: z.boolean().optional(),
   region: z.tuple([z.int(), z.int(), z.int(), z.int()]).optional(),

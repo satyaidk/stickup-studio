@@ -34,6 +34,7 @@ function database(){
  db.exec(`
    CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY, seq INTEGER NOT NULL, updated INTEGER NOT NULL, doc TEXT);
    CREATE TABLE IF NOT EXISTS versions(id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, archived INTEGER NOT NULL, doc TEXT NOT NULL);
+   CREATE TABLE IF NOT EXISTS project_trash(id TEXT PRIMARY KEY, removed INTEGER NOT NULL);
    CREATE INDEX IF NOT EXISTS project_versions ON versions(project,id);
  `)
  return db
@@ -84,7 +85,17 @@ export async function GET(req:Request){
      const row=db.prepare('SELECT doc FROM versions WHERE project=? AND id=?').get(id,sequence(url,'version'))
      return row?Response.json(JSON.parse(String(row.doc))):error('Version unavailable')
    }
-   if(!id)return Response.json(db.prepare('SELECT id,name FROM projects ORDER BY rowid DESC').all())
+   if(!id){
+     if(url.searchParams.get('trash')==='1')return Response.json(db.prepare(
+       `SELECT projects.id,name,removed,
+       (SELECT MAX(id) FROM versions WHERE project=projects.id) AS revision
+       FROM projects JOIN project_trash ON project_trash.id=projects.id ORDER BY removed DESC`
+     ).all())
+     return Response.json(db.prepare(`SELECT id,name,
+       COALESCE((SELECT MAX(id) FROM versions WHERE project=projects.id),0) AS revision
+       FROM projects WHERE id NOT IN (SELECT id FROM project_trash) ORDER BY rowid DESC`).all())
+   }
+   if(db.prepare('SELECT id FROM project_trash WHERE id=?').get(id))return error('Project is in Trash.')
    const row=current(db,id)
    return row?Response.json(JSON.parse(String(row.doc)),{headers:{'X-Revision':String(row.revision)}}):error('Project unavailable')
  }finally{db.close()}
@@ -156,11 +167,38 @@ export async function POST(req:Request){
      return Response.json({written:!!result.changes})
    }finally{db.close()}
  }
+ if(action==='trash-project'||action==='restore-project'){
+   const id=z.uuid().parse(url.searchParams.get('id'))
+   const db=database()
+   try{
+     db.exec('BEGIN IMMEDIATE')
+     const previous=current(db,id)
+     const trashed=db.prepare('SELECT id FROM project_trash WHERE id=?').get(id)
+     if(!previous || (action==='trash-project' ? !!trashed : !trashed)){
+       return Response.json({error:'The library changed. Reopen it and try again.'},{status:409})
+     }
+     if(sequence(url,'base')!==Number(previous.revision)){
+       return Response.json({error:'This project was updated. Reopen the library and try again.'},{status:409})
+     }
+     if(action==='trash-project'){
+       // Advance the save revision so stale tabs still conflict after restoration.
+       db.prepare('INSERT INTO versions(project,archived,doc) VALUES (?,?,?)').run(id,Date.now(),previous.doc)
+       db.prepare('INSERT INTO project_trash VALUES (?,?)').run(id,Date.now())
+     }else{
+       db.prepare('DELETE FROM project_trash WHERE id=?').run(id)
+     }
+     db.exec('COMMIT')
+     return Response.json({id})
+   }finally{db.close()}
+ }
  const doc=project.parse(raw)
  if(action==='projects'){
    const db=database()
    try{
      db.exec('BEGIN IMMEDIATE')
+     if(db.prepare('SELECT id FROM project_trash WHERE id=?').get(doc.id)){
+       return Response.json({error:'This project is in Trash. Restore it from the library or save your edits as a copy.'},{status:409})
+     }
      const previous=current(db,doc.id)
      if(url.searchParams.has('base') && sequence(url,'base')!==Number(previous?.revision??0)){
        db.exec('ROLLBACK')
@@ -191,7 +229,7 @@ export async function POST(req:Request){
  return png(result)
  }
  }catch(e){
- if(action==='projects'||action==='drafts'||action==='clear'||action==='discard')return error('Local write failed. Check project data and available storage.')
+ if(['projects','drafts','clear','discard','trash-project','restore-project'].includes(action??''))return error('Local write failed. Check project data and available storage.')
  if(action==='render')return error('Check project values, source files and output dimensions (40 MP maximum).')
  if(action==='design')return error(e instanceof Error?e.message:'Design could not be rendered. Check project values, source files and output dimensions (40 MP maximum).')
  if(action==='assets'){

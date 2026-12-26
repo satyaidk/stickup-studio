@@ -92,3 +92,13 @@ Up to 12 extra layers can be moved forward or backward, hidden, duplicated and d
 ### Text-only artwork
 
 A standalone Text only design renders to the visible lettering bounds with one transparent pixel around the edge. This reduces blank space in the sticker preview and makes the initial size reflect the lettering. Designs with layers still render into their existing composition frame. Saved artwork continues to use its existing asset until an edit creates a new one.
+
+### Flip artwork and manage saved projects
+
+Select a sticker and open Properties to flip it horizontally or vertically in its own axes. Rotate and resize handles stay in place. Crop and extraction continue to edit the source orientation. Mask brushes can be used on the mirrored canvas. Undo and redo record flips like other artwork edits.
+
+The Open project library can move saved projects to Trash and restore them with their history. Trash keeps editable artwork and original assets. An open project stays in the editor when moved to Trash. Restore and reopen it to resume editing that save, or use Save a copy to preserve the open edits separately.
+
+### Split stickers joined by narrow connections
+
+In Extract, choose Split narrow connections when two to four nearby designs are connected by thin artwork. The mode proposes boundaries on the original sheet. Inspect the regions before extracting, then join or redraw them if a connection belongs to a single design. Previously saved extraction settings keep their original behavior.

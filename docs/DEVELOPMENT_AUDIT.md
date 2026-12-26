@@ -54,6 +54,16 @@ IMPLEMENTED refers to the specified subset supported by source and automated che
 - Streamed project and artwork requests can omit Content-Length. Requests above the existing byte limits stop reading when they cross the limit. The route regression checks early cancellation and the existing save, render and recovery paths without that header.
 - The production build, all 18 Node tests and all 36 Python tests, including the live API check, passed after the changes. See the [developer guide](DEVELOPMENT_GUIDE.md) for reproduction.
 
+## Phase 1 editor and library update
+
+- Flip controls reflect sticker artwork in local axes. The editor keeps crop and mask data in source coordinates. Exports reflect the masked artwork before rotating it.
+- The library has recoverable Trash. A restored project keeps its ID and assets. Revision checks prevent stale writes and stale Trash operations.
+- Remaining editor verification includes touch handling, assistive technology and workflows with real projects larger than the synthetic fixtures.
+
+## Phase 2 extraction update
+
+- The scan mode for narrow connections can split up to four substantial regions. Older projects retain the previous scan mode and source coordinates. Dense overlaps and difficult scans still need manual correction and a broader fixture set.
+
 ## Verification gaps and order of work
 
 1. **Phase 0**. Rebuild from pinned dependencies, record the Node and Python baselines and fix focused regressions before expanding functionality.

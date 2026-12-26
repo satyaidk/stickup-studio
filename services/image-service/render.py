@@ -90,6 +90,14 @@ def cutout(item, scans=None):
     return image.crop((x, y, max(x+1, round(w*(1-right))), max(y+1, round(h*(1-bottom)))))
 
 
+def orient(art, item):
+    if item.get('flipX'):
+        art = ImageOps.mirror(art)
+    if item.get('flipY'):
+        art = ImageOps.flip(art)
+    return art
+
+
 def sticker(item, scale, scans=None):
     outer = item.get('outline', {})
     inner = round(item['border']*scale)
@@ -117,7 +125,7 @@ def sticker(item, scale, scans=None):
                 layer.putalpha(ring)
                 layer.alpha_composite(art)
                 art = layer
-    return art.rotate(-item['angle'], Image.Resampling.BICUBIC, expand=True)
+    return orient(art, item).rotate(-item['angle'], Image.Resampling.BICUBIC, expand=True)
 
 
 def render(doc, mode, output=None, scans=None):
@@ -141,7 +149,7 @@ def render(doc, mode, output=None, scans=None):
         factor = 1100/max(source.size)
         size = tuple(max(1, round(n*factor)) for n in source.size)
         pair = Image.new('RGBA', (size[0]*2, size[1]))
-        for n, image in enumerate((source, processed)):
+        for n, image in enumerate((orient(source, first), orient(processed, first))):
             pair.paste(image.resize(size, Image.Resampling.LANCZOS), (size[0]*n, 0))
         pair.save(output, 'PNG', compress_level=2)
         return

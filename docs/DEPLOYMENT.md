@@ -1,0 +1,10 @@
+# Run Studio with Python
+
+For GitHub deployment, volume permissions, verification and rollback, follow the [Railway guide](RAILWAY.md).
+Use one Docker host for the Next.js app and its local Python worker. The Dockerfile installs Node 24, Python 3.11, DejaVu fonts, Pillow, NumPy and headless OpenCV. The API calls the worker for upload, design, detection, mask edits, previews and exports. Both processes use /data for images and the SQLite database.
+
+From the repository root run `docker compose up -d --build`. Open http://127.0.0.1:3000. Compose keeps the studio-data volume across container replacements. Back up the volume with the service stopped. Deleting the volume deletes the projects and source artwork.
+
+On a managed container host, use the root Dockerfile, one replica and a persistent disk mounted at /data writable by UID 1000. Route traffic to the port in PORT (default 3000). Keep the original Host header through the proxy. Restrict access to trusted users because the local project library is shared. Point the site to this deployment after validating it. Existing serverless temporary files are not automatically migrated.
+
+A Next.js-only serverless deployment does not run this Dockerfile. Its Sharp upload path alone cannot provide Python tools. A separate Python function would need shared asset storage and a different invocation mechanism.

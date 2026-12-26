@@ -1,0 +1,12 @@
+**
+!package*.json
+!next*.mjs
+!next-env.d.ts
+!tsconfig.json
+!postcss.config.mjs
+!app/
+!app/**
+!services/
+!services/image-service/
+!services/image-service/*.py
+!services/image-service/requirements.txt

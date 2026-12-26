@@ -138,3 +138,17 @@ Resume the next design phase with direct canvas element selection, draggable res
 The newer prod 919e744 log reached npm install, superseding the earlier root-directory blocker. npm 11.21.1 reproduced Invalid Version with that commit's lockfile using npm install --dry-run --ignore-scripts --no-fund --no-audit --prefer-offline --os=linux --cpu=x64 --libc=glibc. The same command passed after replacing only package-lock.json. Registry regeneration repaired 28 incomplete optional Sharp and unrs-resolver entries and removed an extraneous external PostCSS path. Existing valid pinned versions are unchanged. A clean npm ci targeting Linux x64 glibc with scripts disabled installed 391 packages on Windows.
 
 Root npm.cmd run check passed TypeScript, lint and 17 Node tests. npm.cmd run build passed. python -m pytest services passed 34 with one skip. No new environment variables. Use npm.cmd run dev at root. The fix is local on stage. Production needs the corrected package-lock.json and a new deployment. Verify runtime support for SQLite persistence and Python image processing separately. Resume the design follow-up above after deployment.
+
+## Serverless uploads
+Vercel and Lambda default to the OS temporary directory under stickup-studio. STUDIO_DATA overrides this and must be writable. Temporary uploads and SQLite records are instance-local and can disappear on cold starts. Use a persistent writable volume on a stateful host for durable saves. Serverless imports use Sharp. Design, extraction and exports still require the Python worker.
+
+Verified upload, original bytes, PNG retrieval and drafts with an unwritable working directory and no Python executable. Local Next production HTTP round trips passed for generated JPEG and PNG sheets. The existing Node suite passed plus the separate serverless regression. The unchanged Python suite had 30 passes, one skip and five design failures involving text bounds, outlines and composition.
+
+## Python deployment
+See DEPLOYMENT.md for the single-container Next.js and Python setup with a Docker volume. The Node suite passed 18 tests. Local production requests exercised design, upload, detection, preview, single and sheet PNG, and SVG cutlines. The serverless-only configuration still lacks a Python runtime. Existing design test failures listed above remain separate from packaging.
+
+## Railway readiness and upload history
+
+PRs #4, #6 and #8 changed error reporting, handling of missing Content-Length and trailing slashes. The confirmed EROFS failure occurred before decoding. PR #10 changed serverless storage and import. PR #11 packages Python, fonts and persistent storage for the complete editor. The local Docker run generated text artwork, imported it, detected regions, returned previews, PNGs and SVG, and retrieved artwork after container replacement.
+
+Follow the [Railway guide](RAILWAY.md) for branch selection, volume ownership, deployment checks, backups and rollback. Stage includes the Dockerfile as of d59cd95. Deploy from stage until the Docker changes reach prod. Railway itself has not been verified. The Docker workflow does not resolve the five previously recorded Python design test failures.

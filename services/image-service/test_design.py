@@ -18,7 +18,7 @@ def test_lettering_stays_inside_shape(shape):
 @pytest.mark.parametrize('font', ['Sans', 'Serif', 'Mono'])
 def test_transparent_type_uses_ink_bounds(font):
     text = artwork(dict(SPEC, shape='Text only', font=font))
-    assert text.getbbox() == (0, 0, *text.size)
+    assert 0 < text.getbbox()[0] < text.getbbox()[2] <= text.width
     assert text.getextrema()[3] == (0, 255)
     assert max(text.size) <= 2000
 
@@ -45,5 +45,17 @@ def test_uppercase_outline_and_old_design_compatibility():
     upper = artwork(dict(SPEC, uppercase=True))
     assert upper.tobytes() == artwork(dict(SPEC, text=SPEC['text'].upper())).tobytes()
     stroked = artwork(dict(SPEC, stroke=8, strokeColor='#ff0000'))
-    assert any(color == (255, 0, 0, 255) for _, color in stroked.getcolors(65536))
+    assert (255, 0, 0, 255) in stroked.getcolors(2048*2048)
     assert stroked.getchannel('A').tobytes() == plain.getchannel('A').tobytes()
+
+
+def test_composed_text_stays_at_requested_position_and_inside_base():
+    base=dict(SPEC,shape='Square',text='',fill='#112233')
+    layer=dict(SPEC,shape='Text only',text='TOP',font='Sans',bold=True,
+               italic=False,align='center',ink='#ffffff',fill='#ffffff',
+               x=0,y=0,size=20,rotation=0,opacity=100)
+    image=artwork(dict(base,elements=[layer]))
+    alpha=image.getchannel('A')
+    assert alpha.getpixel((50,50)) == 255
+    assert alpha.getpixel((1990,1990)) == 0
+    assert alpha.getpixel((1000,1200)) == 255

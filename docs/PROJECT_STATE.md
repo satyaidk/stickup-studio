@@ -121,3 +121,9 @@ Verified upload, original bytes, PNG retrieval and drafts with an unwritable wor
 
 ## Python deployment
 See DEPLOYMENT.md for the single-container Next.js and Python setup with a Docker volume. The Node suite passed 18 tests. Local production requests exercised design, upload, detection, preview, single and sheet PNG, and SVG cutlines. The serverless-only configuration still lacks a Python runtime. Existing design test failures listed above remain separate from packaging.
+
+## Railway readiness and upload history
+
+PRs #4, #6 and #8 changed error reporting, handling of missing Content-Length and trailing slashes. The confirmed EROFS failure occurred before decoding. PR #10 changed serverless storage and import. PR #11 packages Python, fonts and persistent storage for the complete editor. The local Docker run generated text artwork, imported it, detected regions, returned previews, PNGs and SVG, and retrieved artwork after container replacement.
+
+Follow the [Railway guide](RAILWAY.md) for branch selection, volume ownership, deployment checks, backups and rollback. At documentation review, stage was 25097ab and prod was 6bf7d39. Neither contained the Dockerfile. Railway itself has not been verified. The Docker workflow does not resolve the five previously recorded Python design test failures.

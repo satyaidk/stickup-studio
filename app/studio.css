@@ -65,6 +65,11 @@ article .wide:hover,[role=dialog] .wide:hover {background:#f5f3ff;border-color:#
 article .wide.active {background:var(--tint);border-color:#c5bbf4}
 article input[type=number],select,.size-fields input {border-color:#cfcfdd;background:#f9f9fc;font-size:14px;min-height:40px}
 article label {font-weight:500}
+.mask-panel strong {display:block;margin:14px 0 6px}
+.mask-panel strong:first-child {margin-top:0}
+.mask-panel input[type=range] {display:block;width:100%;height:28px;padding:0;accent-color:var(--purple);cursor:pointer}
+.mask-panel .pair label {min-width:0}
+.mask-panel button[aria-pressed=true] {background:var(--purple);color:white}
 .pair {grid-template-columns:repeat(2,minmax(0,1fr))}
 .row>*,.pair>* {min-width:0}
 .row button:has(>svg:only-child) {flex-shrink:0}

@@ -42,6 +42,31 @@ def scan_mask(rgba, mode):
     return ((delta > threshold) & (alpha > 5)).astype(np.uint8)
 
 
+def split_bridge(contour):
+    """Partition the original pixels only when erosion finds two substantial cores."""
+    x, y, w, h = cv2.boundingRect(contour)
+    if min(w, h) < 16:
+        return [contour]
+    radius = max(2, min(16, round(min(w, h)*.05)))
+    area = np.zeros((h, w), np.uint8)
+    cv2.drawContours(area, [contour], -1, 1, cv2.FILLED, offset=(-x, -y))
+    core = cv2.erode(area, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*radius+1,)*2),
+                     borderType=cv2.BORDER_CONSTANT, borderValue=0)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(core)
+    if count != 3 or min(stats[1:, cv2.CC_STAT_AREA]) < .12*area.sum():
+        return [contour]
+    del labels
+    _, nearest = cv2.distanceTransformWithLabels(1-core, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_CCOMP)
+    pieces = []
+    for label in (1, 2):
+        part = ((nearest == label) & (area > 0)).astype(np.uint8)
+        shapes, _ = cv2.findContours(part, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE, offset=(x,y))
+        if len(shapes) != 1:
+            return [contour]
+        pieces.extend(shapes)
+    return pieces
+
+
 def regions(image, mode='auto'):
     if mode == 'legacy':
         return legacy_regions(image)
@@ -69,10 +94,25 @@ def regions(image, mode='auto'):
             continue
         inner, _ = cv2.findContours(candidate, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         if sum(cv2.contourArea(c) >= minimum for c in inner) >= 2:
-            contours = inner
+            mask, contours = candidate, inner
             break
+    if mode == 'separate':
+        # A corner contact alone should not fuse two printed designs.
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=4)
+        contours = []
+        for index in sorted(range(1, count), key=lambda i: -int(stats[i, 4]))[:200]:
+            x, y, width, height, area = map(int, stats[index])
+            if area < minimum:
+                break
+            part = (labels[y:y+height, x:x+width] == index).astype(np.uint8)
+            shape, _ = cv2.findContours(part, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE, offset=(x, y))
+            contours.extend(shape)
     parts = sorted((c for c in contours if cv2.contourArea(c) >= minimum),
                    key=cv2.contourArea, reverse=True)[:200]
+    if mode == 'bridge':
+        candidates = [piece for c in parts for piece in split_bridge(c)]
+        if len(candidates) <= 200:
+            parts = candidates
     # Read sheets from top to bottom, then left to right within a row.
     boxes = sorted(((cv2.boundingRect(c), c) for c in parts), key=lambda pair:pair[0][1])
     result = {}
@@ -129,12 +169,14 @@ def legacy_regions(image):
     return {box: parts for box, _, parts in groups}
 
 
-def isolate(image, box, mode='auto', mapping=None):
-    contour = (regions(image, mode) if mapping is None else mapping).get(tuple(box))
-    if contour is None:
-        raise ValueError('Region unavailable')
+def isolate(image, box, mode='auto', mapping=None, joined=()):
+    mapping = regions(image, mode) if mapping is None else mapping
     mask = np.zeros((image.height, image.width), np.uint8)
-    cv2.drawContours(mask, contour, -1, 255, cv2.FILLED)
+    for key in dict.fromkeys(map(tuple, [box, *joined])):
+        contour = mapping.get(key)
+        if contour is None:
+            raise ValueError('Region unavailable')
+        cv2.drawContours(mask, contour, -1, 255, cv2.FILLED)
     return Image.fromarray(np.minimum(mask, np.asarray(image.getchannel('A'))))
 
 

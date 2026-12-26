@@ -59,7 +59,8 @@ function useStudioController() {
     }).catch(()=>{if(live)setLibraryError(true)});
     return ()=>{live=false};
   },[]);
-  const [tool, setBrush] = useState<'Move' | 'Erase' | 'Restore'>('Move'),
+  const [tool, setBrush] = useState<'Move' | 'Erase' | 'Restore' | 'Sample'>('Move'),
+    [softness,setSoftness] = useState(0),
     [radius, setRadius] = useState(4),
     [original, setOriginal] = useState(false);
   const [space, setViewport] = useState([700, 650]),
@@ -610,6 +611,7 @@ function useStudioController() {
     cut,
     tool,
     setBrush,
+    softness,setSoftness,
     radius,
     setRadius,
     original,

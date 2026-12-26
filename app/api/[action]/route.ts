@@ -107,6 +107,7 @@ export async function POST(req:Request){
      db.exec('BEGIN IMMEDIATE')
      const previous=current(db,doc.id)
      if(url.searchParams.has('base') && sequence(url,'base')!==Number(previous?.revision??0)){
+       db.exec('ROLLBACK')
        return Response.json({error:'A newer save exists. Use Save a copy in Open project to keep your edits.'},{status:409})
      }
      const json=JSON.stringify(doc)

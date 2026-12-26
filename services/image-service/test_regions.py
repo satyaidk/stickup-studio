@@ -87,6 +87,74 @@ def test_manual_extraction_samples_crop_and_preserves_printed_white(tmp_path, mo
     assert art.getpixel((100, 50)) == (255, 255, 255, 255)
 
 
+def test_adjusted_batch_box_preserves_black_on_transparency(tmp_path, monkeypatch):
+    from render import cutout
+    monkeypatch.chdir(tmp_path)
+    sheet = Image.new('RGBA', (100, 100))
+    ImageDraw.Draw(sheet).rectangle((10, 10, 49, 49), 'black')
+    sheet.save('sample.png')
+    art = cutout(dict(asset={'id':'sample'}, crop=[0, 0, .5, .5], strokes=[],
+                      remove=True, scan='auto', tolerance=15))
+    assert art.getbbox() == (10, 10, 50, 50)
+
+
+def test_bridge_keeps_original_ink():
+    sheet = Image.new('RGBA', (300, 160), 'white')
+    draw = ImageDraw.Draw(sheet)
+    draw.ellipse((10, 20, 129, 139), 'red')
+    draw.ellipse((170, 20, 289, 139), 'blue')
+    draw.rectangle((120, 79, 180, 81), 'black')
+    original, = regions(sheet)
+    parts = regions(sheet, 'bridge')
+    left, right = parts
+    assert left[0] == 10 and right[0]+right[2] == 290
+    combined = isolate(sheet, left, 'bridge', parts, [right])
+    assert combined.tobytes() == isolate(sheet, original).tobytes()
+
+
+def test_lasso_preserves_alpha_and_respects_split(tmp_path, monkeypatch):
+    from render import cutout
+    monkeypatch.chdir(tmp_path)
+    sheet = Image.new('RGBA', (100, 100), (25, 30, 60, 127))
+    sheet.save('sample.png')
+    item = dict(asset={'id':'sample'}, crop=[0,0,.5,0], strokes=[], remove=False,
+                lasso=[[0,0],[1,0],[0,1]])
+    art = cutout(item)
+    assert art.size == (50, 100)
+    assert art.getpixel((49, 10))[3] == 127
+    assert art.getpixel((49, 90))[3] == 0
+
+
+def test_join_excludes_intervening_design(tmp_path, monkeypatch):
+    from render import cutout
+    monkeypatch.chdir(tmp_path)
+    sheet = Image.new('RGBA', (200, 100), 'white')
+    draw = ImageDraw.Draw(sheet)
+    for x in (10, 80, 150):
+        draw.ellipse((x, 30, x+39, 69), 'blue')
+    sheet.save('sample.png')
+    first, middle, last = regions(sheet)
+    art = cutout(dict(asset={'id':'sample'}, crop=[.05,.3,.05,.3], strokes=[],
+                      region=first, joined=[last], scan='auto', remove=False))
+    assert art.size == (180, 40)
+    assert [art.getpixel((x, 20))[3] for x in (20, 90, 160)] == [255, 0, 255]
+    half = cutout(dict(asset={'id':'sample'}, crop=[.05,.3,.5,.3], strokes=[],
+                       region=first, joined=[last], scan='auto', remove=False))
+    assert half.tobytes() == art.crop((0, 0, 90, 40)).tobytes()
+
+
+def test_corner_contact_can_be_separated_without_shrinking_edges():
+    sheet = Image.new('RGBA', (180, 150), 'white')
+    draw = ImageDraw.Draw(sheet)
+    draw.rectangle((10, 10, 69, 69), 'red')
+    draw.rectangle((70, 70, 129, 129), 'blue')
+    assert len(regions(sheet)) == 1
+    assert list(regions(sheet, 'separate')) == [(10, 10, 60, 60), (70, 70, 60, 60)]
+    mask = isolate(sheet, (10, 10, 60, 60), 'separate')
+    assert mask.getpixel((69, 69)) == 255
+    assert mask.getpixel((70, 70)) == 0
+
+
 def test_jpeg_template_frame_and_reading_order():
     from io import BytesIO
     src = Image.new('RGB', (900, 700), 'white')

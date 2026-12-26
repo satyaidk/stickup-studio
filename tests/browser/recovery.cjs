@@ -7,7 +7,7 @@ const {join}=require('node:path')
 const assert=require('node:assert/strict')
 const {test}=require('node:test')
 
-test('draft recovery, save conflicts and version history', {timeout:120000}, async t=>{
+async function studio(t) {
   const data=mkdtempSync(join(tmpdir(),'studio-recovery-'))
   const server=spawn(process.execPath,[require.resolve('next/dist/bin/next'),'start','-H','127.0.0.1','-p','0'],{
     env:{...process.env,STUDIO_DATA:data},windowsHide:true,stdio:['ignore','pipe','inherit']
@@ -26,6 +26,119 @@ test('draft recovery, save conflicts and version history', {timeout:120000}, asy
   const context=await browser.newContext()
   const p=await context.newPage()
   context.setDefaultTimeout(10000)
+  return {p,url,context}
+}
+
+test('mask tools persist and preview matches export at sampled pixels', {timeout:90000}, async t=>{
+  const {p,url,context}=await studio(t)
+  await p.goto(url)
+  await p.locator('.empty .primary').waitFor()
+  const png=await p.evaluate(()=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=canvas.height=200
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='white'
+    ctx.fillRect(0,0,200,200)
+    ctx.fillStyle='navy'
+    ctx.fillRect(40,40,120,120)
+    return canvas.toDataURL().split(',')[1]
+  })
+  await p.locator('input[type=file]').setInputFiles({name:'mask.png',buffer:Buffer.from(png,'base64'),mimeType:'image/png'})
+  await p.waitForSelector('.object')
+  await p.locator('button[title="Mask"]').first().click()
+  const panel=p.locator('.mask-panel')
+  await panel.getByText('Pick a color to remove').click()
+  const art=p.locator('.object')
+  await art.click({position:{x:10,y:10}})
+  await panel.getByText('Undo last sample (1/12)').waitFor()
+  for (const label of ['Trim (px)','Feather (px)']) {
+    await panel.getByLabel(label).fill('2')
+    await panel.getByLabel(label).press('Enter')
+  }
+  await panel.getByText('Erase',{exact:true}).click()
+  await panel.getByLabel(/Softness/).press('ArrowRight')
+  await art.hover()
+  await art.locator('svg circle').waitFor()
+  await art.click()
+  await panel.getByText('Show original').click()
+  await art.getByAltText('Original crop').waitFor()
+  await panel.getByText('Show edited').click()
+  await p.locator('header [title^="Save project"]').click()
+  await p.locator('header [role=status]').filter({hasText:'Saved locally'}).waitFor()
+  const [project]=await (await context.request.get(url+'/api/projects')).json()
+  const doc=await (await context.request.get(url+'/api/projects?id='+project.id)).json()
+  const [item]=doc.items
+  assert.equal(item.samples.length,1)
+  assert.equal(item.trim,2)
+  assert.equal(item.feather,2)
+  assert.equal(item.strokes[0].softness,.01)
+  const pixels=await p.evaluate(async doc=>{
+    const response=await fetch('/api/render',{method:'POST',body:JSON.stringify({...doc,mode:'single'})})
+    if(!response.ok) throw Error(await response.text())
+    const exported=await createImageBitmap(await response.blob())
+    const preview=document.querySelector('.object img')
+    await preview.decode()
+    return [preview,exported].map(img=>{
+      const canvas=document.createElement('canvas')
+      canvas.width=canvas.height=200
+      const ctx=canvas.getContext('2d')
+      ctx.drawImage(img,0,0,200,200)
+      return [10,65,100].map(x=>ctx.getImageData(x,100,1,1).data[3])
+    })
+  },doc)
+  assert.deepEqual(pixels,[[0,255,0],[0,255,0]])
+})
+
+test('real scan, freehand correction and split survive A4 save', {timeout:90000}, async t=>{
+  const {p,url,context}=await studio(t)
+  await p.goto(url)
+  await p.locator('.empty .primary').waitFor()
+  const png=await p.evaluate(()=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=300
+    canvas.height=160
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='white'
+    ctx.fillRect(0,0,300,160)
+    ctx.fillStyle='navy'
+    ctx.fillRect(10,20,120,120)
+    ctx.fillRect(170,20,120,120)
+    ctx.fillRect(120,79,60,3)
+    return canvas.toDataURL().split(',')[1]
+  })
+  await p.locator('input[type=file]').setInputFiles({name:'bridge.png',buffer:Buffer.from(png,'base64'),mimeType:'image/png'})
+  await p.waitForSelector('.object')
+  await p.locator('button[title="Extract"]').first().click()
+  const panel=p.locator('.scan-panel')
+  await panel.getByText('Extract 1 to A4').waitFor()
+  await panel.getByLabel('Scan mode').selectOption('bridge')
+  await panel.getByText('Extract 2 to A4').waitFor()
+  await panel.getByLabel('Detected design').selectOption('0')
+  await panel.getByText('Redraw sticker freehand').click()
+  const frame=await p.locator('.picker .frame').boundingBox()
+  await p.mouse.move(frame.x+frame.width*.05,frame.y+frame.height*.2)
+  await p.mouse.down()
+  for(const [x,y] of [[.4,.2],[.4,.75],[.05,.8],[.05,.2]]){
+    await p.mouse.move(frame.x+frame.width*x,frame.y+frame.height*y,{steps:4})
+  }
+  await p.mouse.up()
+  await panel.getByText(/Freehand outline/).waitFor()
+  await panel.getByText('Split or join stickers').click()
+  await panel.getByText('Left / right').click()
+  await panel.getByText('Extract 3 to A4').click()
+  await p.locator('.object').nth(2).waitFor()
+  await p.locator('header [title^="Save project"]').click()
+  await p.locator('header [role=status]').filter({hasText:'Saved locally'}).waitFor()
+  const [project]=await (await context.request.get(url+'/api/projects')).json()
+  const doc=await (await context.request.get(url+'/api/projects?id='+project.id)).json()
+  assert.equal(doc.items.filter(i=>i.lasso?.length>=3).length,2)
+  assert.equal(doc.items.filter(i=>i.region && i.scan==='bridge').length,1)
+  const rendered=await context.request.post(url+'/api/render',{data:{...doc,mode:'sheet'}})
+  assert.equal(rendered.status(),200)
+})
+
+test('draft recovery, save conflicts and version history', {timeout:120000}, async t=>{
+  const {p,url,context}=await studio(t)
   const rename=async (page,text)=>{
     const input=page.getByLabel('Project name')
     await input.fill(text)

@@ -17,6 +17,11 @@ test('editor interactions', async t => {
   let img
   await p.route('**/api/**',r=>{
     const q=r.request()
+    if(q.url().endsWith('/render') && q.postDataJSON().mode==='detect'){
+      const boxes=[10,110,210].map(x=>[x,30,60,60])
+      const paths=boxes.map(([x,y,w,h])=>[[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]])
+      return r.fulfill({json:{boxes,paths}})
+    }
     if(q.url().endsWith('/drafts'))return r.fulfill({json:[]})
     if(/\/(drafts|clear)\?/.test(q.url()))return r.fulfill({json:{written:true}})
     if(q.url().endsWith('/assets'))return r.fulfill({json:{id:randomUUID(),w:300,h:160,alpha:true,bytes:img.length}})
@@ -29,6 +34,22 @@ test('editor interactions', async t => {
     await p.locator('input[type=file]').setInputFiles({name:'art.png',buffer:img,mimeType:'image/png'})
     await p.waitForSelector('.object')
   }
+  await t.test('join outlines, split, undo correction and extract a batch',async()=>{
+    await start()
+    await click('button[title="Extract"]')
+    const panel=p.locator('.scan-panel')
+    await panel.getByLabel('Detected design').selectOption('0')
+    await panel.getByText('Split or join stickers').click()
+    await panel.getByLabel('Join with').selectOption('2')
+    assert.equal(await panel.locator('clipPath polygon').count(),2)
+    await panel.getByText('Left / right').click()
+    await panel.getByText('Extract 3 to A4').waitFor()
+    await panel.getByText('Undo correction').click()
+    await panel.getByText('Extract 2 to A4').click()
+    assert.equal(await count(),2)
+    await undo()
+    assert.equal(await count(),1)
+  })
   await t.test('rename is a single history step',async()=>{
     await start()
     const name=p.getByLabel('Project name')

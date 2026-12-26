@@ -30,9 +30,11 @@ export const item = z.object({
     noise: z.int().min(0).max(100),
     sharp: z.int().min(0).max(100)
   }).optional(),
-  scan: z.enum(['legacy','auto','detail','group']).optional(),
+  scan: z.enum(['legacy','auto','detail','group','separate','bridge']).optional(),
+  lasso: z.array(z.tuple([fraction, fraction])).min(3).max(2048).optional(),
   localMask: z.boolean().optional(),
   region: z.tuple([z.int(), z.int(), z.int(), z.int()]).optional(),
+  joined: z.array(z.tuple([z.int(), z.int(), z.int(), z.int()])).max(199).optional(),
   cut: z.object({
     visible: z.boolean(),
     color: z.string().regex(/^#[\da-f]{6}$/i)
@@ -41,9 +43,13 @@ export const item = z.object({
   color: z.string().regex(/^#[\da-f]{6}$/i),
   smooth: z.boolean(),
   remove: z.boolean(),
+  samples: z.array(z.tuple([fraction,fraction])).max(12).optional(),
+  trim: z.int().min(0).max(12).optional(),
+  feather: z.number().min(0).max(8).optional(),
   tolerance: z.int().min(0).max(200),
   strokes: z.array(z.object({
     restore: z.boolean(),
+    softness: fraction.optional(),
     radius: fraction,
     points: z.array(z.tuple([fraction, fraction])).min(1).max(5000)
   })).max(500)

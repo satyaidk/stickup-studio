@@ -26,6 +26,7 @@ export function Canvas() {
     edit,
     tool,
     radius,
+    softness,
     original,
     setError
   } = useEditor();
@@ -67,7 +68,7 @@ export function Canvas() {
           marked={selectedIds.includes(a.id)} selected={selectedItem === a} select={additive => {
             selectItem(a.id, additive);
             if (panel === 'Arrange') choose('Select');
-          }} scale={scale} update={v => edit(v, a)} tool={tool} radius={radius} original={original && a === selectedItem} fail={setError} />)}</div>
+          }} scale={scale} update={v => edit(v, a)} tool={tool} radius={radius} softness={softness} original={original && a === selectedItem} fail={setError} />)}</div>
     </div>
     {anchor && !modal && !busy && anchor.id === selectedItem?.id && <StickerActions anchor={anchor} show={show} />}
   </>;

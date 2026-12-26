@@ -9,7 +9,25 @@ from regions import regions, isolate, svg, vector_group, document
 from PIL import ImageColor
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps, ImageFilter
+from PIL import Image, ImageDraw, ImageOps, ImageFilter, ImageChops
+
+
+def remove_samples(image, mask, item):
+    """Remove connected colors inside the crop. Transparent gaps block the fill."""
+    w, h = image.size
+    l, t, r, b = item['crop']
+    x, y = min(w-1, round(w*l)), min(h-1, round(h*t))
+    box = (x, y, max(x+1, round(w*(1-r))), max(y+1, round(h*(1-b))))
+    rgb = np.array(image.crop(box).convert('RGB'))
+    height, width = rgb.shape[:2]
+    blocked = np.pad((np.asarray(mask.crop(box)) == 0).astype(np.uint8), 1)
+    tolerance = (item['tolerance'],)*3
+    flags = 4 | cv2.FLOODFILL_MASK_ONLY | cv2.FLOODFILL_FIXED_RANGE | (2 << 8)
+    for u, v in item['samples']:
+        px, py = min(w-1, int(u*w))-x, min(h-1, int(v*h))-y
+        if 0 <= px < width and 0 <= py < height and not blocked[py+1, px+1]:
+            cv2.floodFill(rgb, blocked, (px, py), 0, tolerance, tolerance, flags)
+    mask.paste(0, box, Image.fromarray(blocked[1:-1, 1:-1] == 2))
 
 
 def cutout(item, scans=None):
@@ -22,8 +40,10 @@ def cutout(item, scans=None):
         key = (item['asset']['id'], mode)
         if scans is not None and key not in scans:
             scans[key] = regions(image, mode)
-        mask = isolate(image, item['region'], mode, scans[key] if scans is not None else None)
-    elif item['remove']:
+        mask = isolate(image, item['region'], mode, scans[key] if scans is not None else None,
+                       item.get('joined', ()))
+    elif item['remove'] and not (item.get('scan') and np.mean(np.asarray(alpha) < 16) > .02):
+        # Corrected scan boxes on transparent sheets already have a source mask.
         # A hand-drawn extraction can have a different background from the sheet.
         left, top, right, bottom = item['crop'] if item.get('localMask') else (0, 0, 0, 0)
         x0, y0 = min(w-1, round(left*w)), min(h-1, round(top*h))
@@ -35,15 +55,35 @@ def cutout(item, scans=None):
         _, labels = cv2.connectedComponents(near.astype('uint8'))
         touching = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
         mask.paste(0, (x0, y0, x1, y1), Image.fromarray(np.isin(labels, touching[touching > 0])))
+    if item.get('lasso'):
+        boundary = Image.new('L', image.size)
+        points = [(round(x*w), round(y*h)) for x, y in item['lasso']]
+        ImageDraw.Draw(boundary).polygon(points, fill=255)
+        mask.paste(0, mask=ImageOps.invert(boundary))
+    if item.get('samples'):
+        remove_samples(image, mask, item)
+    trim = item.get('trim', 0)
+    if trim:
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*trim+1,)*2)
+        mask = Image.fromarray(cv2.erode(np.asarray(mask), kernel))
+    if item.get('feather'):
+        mask = ImageChops.darker(alpha, mask.filter(ImageFilter.GaussianBlur(item['feather'])))
     for stroke in item['strokes']:
-        region = Image.new('L', image.size)
-        draw = ImageDraw.Draw(region)
         r = max(1, round(min(w, h) * stroke['radius']))
-        points = [(round(x*w), round(y*h)) for x, y in stroke['points']]
+        blur = r * stroke.get('softness', 0) / 3
+        margin = r + math.ceil(blur*4) + 2
+        xs, ys = zip(*[(round(x*w), round(y*h)) for x, y in stroke['points']])
+        box = (max(0, min(xs)-margin), max(0, min(ys)-margin),
+               min(w, max(xs)+margin), min(h, max(ys)+margin))
+        region = Image.new('L', (box[2]-box[0], box[3]-box[1]))
+        draw = ImageDraw.Draw(region)
+        points = [(x-box[0], y-box[1]) for x,y in zip(xs,ys)]
         draw.line(points, 255, width=2*r, joint='curve')
         for x, y in (points[0], points[-1]):
             draw.ellipse((x-r, y-r, x+r, y+r), 255)
-        mask.paste(alpha if stroke['restore'] else 0, mask=region)
+        if blur:
+            region = region.filter(ImageFilter.GaussianBlur(blur))
+        mask.paste(alpha.crop(box) if stroke['restore'] else 0, box, region)
     image.putalpha(mask)
     l, t, right, bottom = item['crop']
     x, y = min(w-1, round(w*l)), min(h-1, round(h*t))

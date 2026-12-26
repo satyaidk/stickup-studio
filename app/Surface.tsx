@@ -5,7 +5,7 @@ import { fits } from './packing';
 import type { Item, Project } from './model';
 import {preview as fetchPreview} from './previews'
 import { shapes } from './apiClient';
-type Tool = 'Move' | 'Erase' | 'Restore';
+type Tool = 'Move' | 'Erase' | 'Restore' | 'Sample';
 
 export default function Surface({
   doc,
@@ -18,6 +18,7 @@ export default function Surface({
   update,
   tool,
   radius,
+  softness,
   original,
   fail
 }: {
@@ -35,10 +36,12 @@ export default function Surface({
   update: (v: Item) => void;
   tool: Tool;
   radius: number;
+  softness: number;
   original: boolean;
   fail: (s: string) => void;
 }) {
   const [draft, set] = useState<Item>();
+  const [cursor,hover] = useState<[number,number]>();
   const drag = useRef<{
     x: number;
     y: number;
@@ -59,8 +62,9 @@ export default function Surface({
   const [l, t, right, bottom] = i.crop;
   const shape = i.region && shapes.get(i.asset.id + ':' + (i.scan ?? 'legacy') + ':' + i.region);
   const exact = shape && i.region && Math.abs(l * i.asset.w - i.region[0]) < .01 && Math.abs(t * i.asset.h - i.region[1]) < .01 && Math.abs((1 - l - right) * i.asset.w - i.region[2]) < .01 && Math.abs((1 - t - bottom) * i.asset.h - i.region[3]) < .01;
-  const fast = exact && !i.enhance && !i.strokes.length && !i.border && !i.outline?.width && !i.cut?.visible;
-  const edited = !fast && (!!i.enhance || !!i.region || !!i.cut?.visible || i.remove || i.border || i.outline?.width || i.strokes.length || i.crop.some(Boolean));
+  const refined = !!(i.samples?.length || i.trim || i.feather);
+  const fast = exact && !refined && !i.joined?.length && !i.enhance && !i.strokes.length && !i.border && !i.outline?.width && !i.cut?.visible;
+  const edited = !fast && (refined || !!i.lasso || !!i.enhance || !!i.region || !!i.cut?.visible || i.remove || i.border || i.outline?.width || i.strokes.length || i.crop.some(Boolean));
   const data = JSON.stringify({
     ...doc, otherPages:undefined, pageIndex:undefined,
     items: [{
@@ -100,7 +104,11 @@ export default function Surface({
     brush = tool !== 'Move' && selected;
   const width = (a.w + 2 * (a.border + (a.outline?.width ?? 0))) * scale,
     height = (a.h + 2 * (a.border + (a.outline?.width ?? 0))) * scale;
-  function paint(e: React.PointerEvent, first: boolean) {
+  const sourceW = i.asset.w*(1-l-right), sourceH = i.asset.h*(1-t-bottom);
+  const brushSize = Math.max(1,Math.round(radius/100*Math.min(sourceW,sourceH)));
+  const inset = (i.border+(i.outline?.width??0))*scale;
+  const artStyle:React.CSSProperties = {position:'absolute',inset,overflow:'hidden',pointerEvents:'none'};
+  function locate(e:React.PointerEvent):[number,number] {
     const bounds = e.currentTarget.getBoundingClientRect(),
       dx = e.clientX - bounds.left - bounds.width / 2,
       dy = e.clientY - bounds.top - bounds.height / 2;
@@ -109,15 +117,26 @@ export default function Surface({
       s = Math.sin(r),
       [l, t, right, b] = i.crop;
     const clamp = (v: number) => Math.max(0, Math.min(1, v));
-    const point: [number, number] = [l + clamp(.5 + (dx * c - dy * s) / scale / i.w) * (1 - l - right), t + clamp(.5 + (dx * s + dy * c) / scale / i.h) * (1 - t - b)];
-    const points = first ? [] : draft?.strokes.at(-1)?.points || [];
-    set({
+    return [l + clamp(.5 + (dx * c - dy * s) / scale / i.w) * (1 - l - right), t + clamp(.5 + (dx * s + dy * c) / scale / i.h) * (1 - t - b)];
+  }
+  function paint(point:[number,number], first: boolean) {
+    hover(point);
+    if (i.strokes.length>=500) {
+      if (first) fail('Brush limit reached. Clear strokes or undo an edit.');
+      return;
+    }
+    set(previous=>{
+      const points = first ? [] : previous?.strokes.at(-1)?.points || [];
+      if (points.length>=5000) return previous;
+      return {
       ...i,
       strokes: [...i.strokes, {
         restore: tool === 'Restore',
-        radius: radius / 100 * Math.min(i.asset.w * (1 - l - right), i.asset.h * (1 - t - b)) / Math.min(i.asset.w, i.asset.h),
+        softness:softness/100,
+        radius: radius / 100 * Math.min(sourceW,sourceH) / Math.min(i.asset.w, i.asset.h),
         points: [...points, point]
       }]
+      };
     });
   }
   return <div role="button" aria-pressed={marked} tabIndex={0} aria-label={'Select sticker ' + id.slice(0, 4)} className={'object ' + (selected ? 'selected ' : marked ? 'marked ' : '') + (draft && !group && doc.sheet && !fits(draft, doc.items, doc.gap ?? 3) ? 'blocked' : '')} style={{
@@ -139,13 +158,21 @@ export default function Surface({
       else actions(e.key==='F10',box.left,box.bottom)
     }
   }} onPointerDown={e => {
-    if(e.button!==0)return
+    if(e.button!==0 || !e.isPrimary)return
     const additive = e.shiftKey || e.ctrlKey || e.metaKey
     if (additive && !(e.target as HTMLElement).dataset.handle) {
       select(true)
       return
     }
-    if (!selected && (!group || tool!=='Move')) select()
+    if (!selected && (!group || tool!=='Move')) {
+      select()
+      if(tool!=='Move') return
+    }
+    if (tool==='Sample') {
+      if ((i.samples?.length??0)>=12) return fail('Clear a sample before adding another.');
+      update({...i,samples:[...(i.samples??[]),locate(e)]});
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     const rect = e.currentTarget.getBoundingClientRect();
     drag.current = {
@@ -155,11 +182,15 @@ export default function Surface({
       y: e.clientY,
       handle: (e.target as HTMLElement).dataset.handle || ''
     };
-    if (tool !== 'Move') paint(e, true);
-  }} onPointerMove={e => {
+    if (tool !== 'Move') paint(locate(e), true);
+  }} onPointerLeave={()=>hover(undefined)} onPointerMove={e => {
+    if(!e.isPrimary)return;
     const d = drag.current;
-    if (!d) return;
-    if (tool !== 'Move') return paint(e, false);
+    if (!d) {
+      if(brush && tool!=='Sample') hover(locate(e));
+      return;
+    }
+    if (tool !== 'Move') return paint(locate(e), false);
     const dx = (e.clientX - d.x) / scale,
       dy = (e.clientY - d.y) / scale;
     if (d.handle === 'rotate') {
@@ -181,6 +212,7 @@ export default function Surface({
     previewMove();
     set(undefined);
   }} onPointerUp={e => {
+    if(!e.isPrimary)return;
     const start=drag.current
     drag.current = null;
     if(start&&!start.handle&&tool==='Move'&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<4){
@@ -191,7 +223,10 @@ export default function Surface({
     previewMove();
     set(undefined);
   }}>
-    {exact && (fast || !preview) && !original ? shape.map((path, n) =>
+    {original ? <div style={artStyle}><img alt="Original crop" draggable={false} src={base} style={{
+      position:'absolute',width:100/(1-l-right)+'%',height:100/(1-t-bottom)+'%',
+      left:-100*l/(1-l-right)+'%',top:-100*t/(1-t-bottom)+'%'
+    }}/></div> : exact && (fast || !preview) ? shape.map((path, n) =>
       <div key={n} style={{
         width: '100%',
         height: '100%',
@@ -208,7 +243,15 @@ export default function Surface({
           left: -100 * l / (1 - l - right) + '%',
           top: -100 * t / (1 - t - bottom) + '%'
         }} />
-      </div>) : <img draggable={false} alt="Sticker artwork" src={original || !edited ? base : preview || base} />}
+      </div>) : <img draggable={false} alt="Sticker artwork" src={!edited ? base : preview || base} />}
+    {brush && tool!=='Sample' && cursor && <svg aria-hidden="true" style={artStyle}
+      width={i.w*scale} height={i.h*scale} viewBox={`0 0 ${sourceW} ${sourceH}`} preserveAspectRatio="none">
+      {draft && <polyline points={draft.strokes.at(-1)?.points.map(([u,v])=>
+        (u-l)*i.asset.w+','+(v-t)*i.asset.h).join(' ')} stroke={tool==='Erase'?'#e33159':'#00896a'}
+        fill="none" opacity=".45" strokeWidth={brushSize*2} strokeLinecap="round" strokeLinejoin="round"/>}
+      <circle cx={(cursor[0]-l)*i.asset.w} cy={(cursor[1]-t)*i.asset.h} r={brushSize}
+        fill="#ffffff33" stroke="#202035" strokeWidth={1.5} vectorEffect="non-scaling-stroke" style={{filter:'drop-shadow(0 0 1px white)'}}/>
+    </svg>}
     {selected && !group && !brush && <Handles angle={a.angle} compact={!draft || draft.angle === angle}
       below={doc.sheet && i.y * scale < height / 2 + 40} />}
     {draft && (draft.w !== i.w || draft.h !== i.h) &&

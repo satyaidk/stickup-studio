@@ -11,15 +11,26 @@ function Thumbnail({page}:{page:SheetPage}) {
   }}>
     {page.items.map(item=>{
       const [l,t,r,b] = item.crop
-      const paths = item.region && shapes.get(item.asset.id+':'+(item.scan??'legacy')+':'+item.region)
+      const parts = item.region ? [item.region,...(item.joined??[])] : []
+      const clips = parts.flatMap(([x,y,w,h])=>{
+        const paths = shapes.get(item.asset.id+':'+(item.scan??'legacy')+':'+[x,y,w,h])
+        return (paths??[]).map((clipPath,k)=><span key={x+'-'+y+'-'+w+'-'+h+'-'+k} style={{
+          clipPath,left:(x/item.asset.w-l)/(1-l-r)*100+'%',top:(y/item.asset.h-t)/(1-t-b)*100+'%',
+          width:w/item.asset.w/(1-l-r)*100+'%',height:h/item.asset.h/(1-t-b)*100+'%',
+          backgroundImage:'url(/api/assets?id='+item.asset.id+')',
+          backgroundSize:item.asset.w/w*100+'% '+item.asset.h/h*100+'%',
+          backgroundPosition:(x/(item.asset.w-w||1)*100)+'% '+(y/(item.asset.h-h||1)*100)+'%'
+        }}/>)
+      })
       return <span key={item.id} style={{
         left:item.x/210*100+'%',top:item.y/297*100+'%',width:item.w/210*100+'%',
         height:item.h/297*100+'%',transform:'translate(-50%,-50%) rotate('+item.angle+'deg)',
-        clipPath:paths?.length===1?paths[0]:undefined,
-        backgroundImage:'url(/api/assets?id='+item.asset.id+')',
+        overflow:'hidden',
+          clipPath:item.lasso && 'polygon('+item.lasso.map(([x,y])=>(x-l)/(1-l-r)*100+'% '+(y-t)/(1-t-b)*100+'%').join(',')+')',
+        backgroundImage:clips.length?undefined:'url(/api/assets?id='+item.asset.id+')',
         backgroundSize:100/(1-l-r)+'% '+100/(1-t-b)+'%',
         backgroundPosition:(l+r ? 100*l/(l+r):0)+'% '+(t+b ? 100*t/(t+b):0)+'%'
-      }}/>
+      }}>{clips}</span>
     })}
   </span>
 }

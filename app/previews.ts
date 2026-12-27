@@ -13,15 +13,20 @@ let timer: ReturnType<typeof setTimeout> | undefined
 // Coalesce canvas updates so a batch edit does not launch a worker per sticker.
 const prepared = new Map<string,Blob>()
 
+// The canvas reflects the artwork and brush overlay together in CSS.
+function canvasItem(item:Item) {
+  return {...item,x:0,y:0,angle:0,flipX:undefined,flipY:undefined}
+}
+
 function previewKey(item:Item) {
-  return JSON.stringify({...item,x:0,y:0,angle:0})
+  return JSON.stringify(canvasItem(item))
 }
 
 export function preview(doc:Project): Promise<Blob> {
   const key = previewKey(doc.items[0])
   const cached = prepared.get(key)
   if(cached) return Promise.resolve(cached)
-  return renderPreview(doc)
+  return renderPreview({...doc,items:[canvasItem(doc.items[0])]})
 }
 
 export async function prepareBatch(doc:Project, targets:Item[], report:(done:number)=>void){
@@ -31,7 +36,7 @@ export async function prepareBatch(doc:Project, targets:Item[], report:(done:num
   for(let offset=0;offset<targets.length;offset+=size){
     const chunk = targets.slice(offset,offset+size)
     const images = await Promise.all(chunk.map(item=>renderPreview({
-      ...doc,items:[{...item,x:0,y:0,angle:0}]
+      ...doc,items:[canvasItem(item)]
     })))
     for(const [index,blob] of images.entries()){
       prepared.set(previewKey(chunk[index]),blob)

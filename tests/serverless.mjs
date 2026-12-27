@@ -11,13 +11,13 @@ test('serverless upload and retrieval share writable storage without Python',asy
  const env={...process.env}
  try{
   mkdirSync(temp+'/api/action',{recursive:true})
-  for(const [source,target] of [['model','model'],['api/[action]/route','api/action/route']]){
+  for(const [source,target] of [['model','model'],['packing','packing'],['pages','pages'],['imageWorker','imageWorker'],['workspaceAccess','workspaceAccess'],['studioStorage','studioStorage'],['api/[action]/route','api/action/route']]){
    const js=ts.transpileModule(readFileSync('app/'+source+'.ts','utf8'),{compilerOptions:{
-    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true
+    module:ts.ModuleKind.CommonJS,rewriteRelativeImportExtensions:true,target:ts.ScriptTarget.ES2022,esModuleInterop:true
    }}).outputText
    writeFileSync(temp+'/'+target+'.cjs',js)
   }
-  writeFileSync(temp+'/model.js',"module.exports=require('./model.cjs')")
+  for(const name of ['model','packing','pages','imageWorker','workspaceAccess','studioStorage'])writeFileSync(temp+'/'+name+'.js',"module.exports=require('./"+name+".cjs')")
   delete process.env.STUDIO_DATA
   Object.assign(process.env,{VERCEL:'1',TMPDIR:temp,TEMP:temp,TMP:temp,STUDIO_PYTHON:'missing-python'})
   if(process.platform==='linux')process.chdir('/sys')

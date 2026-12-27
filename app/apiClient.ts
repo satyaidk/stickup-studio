@@ -1,5 +1,5 @@
 export async function request(action: string, body?: File | object) {
-  if (action==='render' && body && 'otherPages' in body) {
+  if (action==='render' && body && 'otherPages' in body && (!('mode' in body) || body.mode!=='sheetPdf')) {
     body = {...body,otherPages:undefined,pageIndex:undefined};
   }
   const res = await fetch('/api/' + action, body ? {

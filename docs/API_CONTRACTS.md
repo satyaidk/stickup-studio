@@ -29,3 +29,37 @@ Design composition is optional. The original top-level fields define the base. e
 POST /api/assets accepts raw image bytes up to 10 MiB, including requests without Content-Length. GET /api/assets?id=<uuid> reads the normalized PNG. Both handlers ignore trailing slashes. The source limit is 16 million pixels and 8000 pixels per side. The 40 MP message concerns rendering. Upload failures can also originate from filesystem permissions before decoding.
 
 The Docker service uses the Python worker for imports and processing. The serverless fallback imports via Sharp and uses temporary storage by default. Design and render actions still require Python. Design preview failures are displayed in the editor. See [deployment](DEPLOYMENT.md) for storage requirements.
+
+POST requests can stream with or without Content-Length. Next reads at most the configured payload budget into its request buffer and cancels the read if a chunk crosses it. The limits remain 10 MiB for images and 2 MiB for other actions. Empty requests return a missing-body error. These size limits are independent of decoded image dimensions.
+
+## Orientation and Trash
+
+Optional item flags `flipX` and `flipY` reflect the cropped, masked artwork before placement rotation. Missing flags default to false. Crop, scan and brush coordinates continue to reference the original asset. PNG and SVG share the same final orientation.
+
+Saved project list entries include `revision`. POST `/api/trash-project?id=UUID&base=N` moves the saved project to Trash and archives the current revision. GET `/api/projects?trash=1` lists trashed entries with their current revision and removal time. POST `/api/restore-project?id=UUID&base=N` restores the same ID. Both POST bodies are empty JSON objects. Stale changes return HTTP 409. Writes to a trashed project also return 409 and can be saved under a new ID. Assets and draft recovery are independent of Trash.
+
+New scans use `bridge-multi` for the Split narrow connections mode. It can partition a contour into two to four substantial connected cores without shrinking the source pixels. The earlier `bridge` value still uses its original two-core limit so saved region boxes continue to resolve. Both modes use source-pixel coordinates.
+
+## Composition photos and cut geometry
+
+New design layers have optional stable UUIDs. A layer may reference a normalized upload through its `photo` asset record. The composition renderer checks the UUID before resolving the image, preserves the upload, and projects the image into the selected layer frame. Hidden layers are excluded. A Transparent base requires a visible layer. Reopening a saved design retains the source upload and its layer controls.
+
+Optional item cut settings `offset` (0–10 mm outside the printed silhouette) and `unified` (a single convex enclosure) apply to the editor cut guide and SVG paths. Printed borders and PNG/PDF pixels are independent. Sheet placement and print preflight include the configured exterior offset in clearance.
+
+## Paper and production exports
+
+Optional project-level `paper: {width,height,margin}` applies to every page. Dimensions are 50–500 mm and the margin is 0–25 mm, with a positive printable area. Missing paper means 210 × 297 mm with a 5 mm margin. Page guides remain in millimetres and must fit the paper. Existing project versions remain readable.
+
+The render endpoint supports `singlePdf` for a sticker sized to the editor's finished bounds and `sheetPdf` for the full ordered project, including blank pages. The latter includes the usual `otherPages` and `pageIndex` fields. PDFs embed raster artwork at the chosen target resolution on white and preserve physical page size. Sheet PDF preflight checks the margins, spacing and the 40 MP per page and 60 MP per export limits. `stickerSvg` and `sheetSvg` embed raster artwork under Artwork and add vector cut paths under CutContour. Existing `cutline` and `sheetCut` remain geometry-only.
+
+### PDF print options and image worker limits
+
+A `sheetPdf` render can supply the request-only `pdfOptions` object. Its optional fields are `cutlines` and `registration` (booleans) and `bleed` (0–3 mm). Defaults produce the original artwork-only print. Paths use the same contour geometry as SVG and are drawn in a PDF spot separation named CutContour. Generic registration marks appear in the corners on every page. The server checks bleed clearance against margins and other stickers, and reserves 6 mm along sheet edges when marks are requested. These options do not change the saved document, page size, or the cutline-only SVG.
+
+Python image jobs run with a per-process limit of two active jobs and eight queued jobs. The 45-second time limit includes queue time. A busy queue returns HTTP 503 and a timed-out request returns 504. Where the HTTP server propagates a disconnect, it cancels that request's pending or running worker. Library requests do not use the image worker queue.
+
+## Private workspace access
+
+When `STUDIO_ACCOUNTS` is set, both the homepage and data API require HTTP Basic credentials. The username identifies a provisioned workspace and the password is an administrator-generated random token. Missing or invalid credentials return 401. Missing or invalid deployment configuration returns 503 when auth is required. Successful private API responses use `Cache-Control: private, no-store`. The workspace comes from the authenticated account. Project IDs, draft IDs, and asset IDs resolve only within that account's storage. Existing request and project schemas are unchanged. See [Private workspaces](PRIVATE_WORKSPACES.md) for provisioning and migration.
+
+GET `/healthz` returns 200 with `{status:'ready'}` when access configuration is valid and the configured workspace directories are accessible and writable, or 503 with `{status:'unavailable'}`. The response contains no account details and is never cached. It does not run the image worker.

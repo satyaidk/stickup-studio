@@ -11,9 +11,10 @@ export function Workspace() {
     selectedItem,
     sheet
   } = useEditor();
+  const starting=!selectedItem&&!sheet;
   return <section className="workspace" aria-label="Sticker workspace">
-    <Toolbar />
-    <div className="stage" ref={stage}>{!selectedItem && !sheet ? <Welcome /> : <Canvas />}</div>
-    {sheet ? <PageBar /> : <StatusBar />}
+    {!starting && <Toolbar />}
+    <div className="stage" ref={stage}>{starting ? <Welcome /> : <Canvas />}</div>
+    {!starting && (sheet ? <PageBar /> : <StatusBar />)}
   </section>;
 }

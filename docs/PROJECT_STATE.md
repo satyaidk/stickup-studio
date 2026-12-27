@@ -130,3 +130,61 @@ Follow the [Railway guide](RAILWAY.md) for branch selection, volume ownership, d
 
 ## 2026-12-26 Railway public link and storage
 Production stickup-studio is public at https://stickup-studio-production.up.railway.app with no login, so the project library is shared with anyone who has the link. A volume is mounted at /data. RAILWAY_RUN_UID=0 is set and left on because the new volume is root-owned, so the app runs as root; this differs from the temporary override in RAILWAY.md. Verified through the public URL: home page 200, one 8x8 PNG upload 200 (leaves a test asset), project list 200. Python tools, persistence across a redeploy and volume backups were not checked. Next: add authentication, then restore the non-root user.
+
+## 2026-12-26 Development audit and stabilization
+
+Audited production baseline 076020f on branch codex/studio-development-audit. The [audit](DEVELOPMENT_AUDIT.md) inventories capabilities, records release gaps and orders the milestones. The [developer guide](DEVELOPMENT_GUIDE.md) covers setup, testing and print checks.
+
+Standalone text now uses tight bounds with a transparent edge. Shape rendering is shared across base and layers. Existing saved PNGs stay in use. API POST accepts streamed bodies without Content-Length and cancels reads at the existing limits. No application dependencies, storage schema or hosting settings changed.
+
+Verified with Node 24.22.3, Python 3.12.14 and repository-pinned runtime dependencies. npm run check passed 18 tests plus TypeScript and lint. npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 36 tests. The editor suite passed all ten scenarios and the recovery suite passed all six. Testing used local disposable storage.
+
+Continue Phase 1 with scene transforms and saved-project lifecycle. Public multi-user hosting remains gated on authentication and ownership. Mixed-media silhouettes, paper variants and PDF remain implementation milestones.
+
+## 2026-12-26 Editor orientation, project Trash and extraction
+
+The development branch now supports horizontal and vertical sticker flips, recoverable project Trash and separation of up to four designs joined by narrow connections. Flips are editable, undoable and persisted. The renderer mirrors before rotation. Trash preserves asset files and archive history, and revision checks reject stale changes. Existing saved scan modes keep their prior behavior.
+
+Checks passed in the production build against disposable local data. npm run check passed TypeScript, lint and 18 Node tests. npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 38 tests. Installed Chromium passed ten editor interaction scenarios and seven recovery scenarios, including mirrored artwork and Trash, and multi-sticker detection through A4 export.
+
+No dependencies or environment settings were added. The changes are local. The audit retains the remaining work for richer composition, page formats, print-ready PDF and private project access.
+
+## 2026-12-26 Composition, paper and production export
+
+Photos can now be imported as editable design layers alongside text and shapes. The cutline supports an independent physical offset and an optional convex outline around multiple parts. Sheet paper supports A4, A5, A3, Letter and custom sizes, orientation and margins. Single-sticker and multipage PDF export preserve physical dimensions, and artwork SVG places raster artwork and vector cut paths in separate groups.
+
+Verified the production build, TypeScript, lint, 18 Node tests and 40 Python tests including the live API test. Chromium passed ten existing editor scenarios, seven recovery scenarios and the new photo-layer and multipage PDF download scenario. pdfinfo independently reported two 792 × 612 point Letter landscape pages. The Node tests verified the 50 mm single-sticker PDF page box and Letter PNG and SVG dimensions.
+
+The increment adds no runtime dependencies or environment variables. It remains on the development branch. Bleed, registration marks, vector PDF cutlines, wider cutter and print proofs, and private project access remain open.
+
+## 2026-12-26 PDF finishing and image worker limits
+
+Sheet PDF can apply separate 0–3 mm edge bleed, vector CutContour spot paths, and optional generic corner marks. Preflight accounts for page margins and sticker clearance. Print geometry and the saved project remain unchanged. Python image processing runs asynchronously with a bounded queue and a 45-second deadline that includes queue time.
+
+Verified the production build, TypeScript, lint, 18 Node tests, 41 Python tests with the live API check, and 18 Chromium scenarios. PDF verification included a two-page Letter proof, preserved dimensions, corner marks on both pages and edge bleed only where there was artwork. The Node suite checked the cutline separation and the worker queue's overload and cancellation behavior.
+
+The worker now depends on ReportLab 4.5.1. Existing project files remain compatible. Physical print and cutter proofs, cutter-specific registration, and private project access remain outstanding.
+
+A local Docker smoke test also passed on Python 3.11 as UID 1000. It exercised design rendering, upload, a decorated PDF, project save and retrieval of the project and PNG asset after container replacement against the same disposable volume. The Cloud CA was mounted for build-time TLS verification. No Railway environment was changed.
+
+## 2026-12-27 Private workspace access
+
+Private mode uses browser HTTP Basic authentication with administrator-generated passwords. Each account has a separate project database, drafts, archives, Trash, source artwork, normalized images and worker directory. Unauthorized requests are rejected before file access. Required-auth deployments fail closed when account configuration is missing or invalid. The local mode and existing data format remain compatible.
+
+Verified a production build, TypeScript and lint, 19 Node tests, 41 Python tests with the live API check, and 19 Chromium scenarios. In an isolated Docker container, two test accounts retained separate project and artwork access after container replacement. The private app and API returned no-store responses. No public deployment was configured or migrated.
+
+See [Private workspaces](PRIVATE_WORKSPACES.md) for setup, password rotation and assigning a legacy shared library to its owner. Public staging verification and physical printer and cutter checks remain open.
+
+## 2026-12-27 Release verification and staging readiness
+
+The stage-bound release increment adds private workspace isolation, a readiness endpoint at /healthz that supports authenticated deployments, a repeatable release-check script, CI for stage and prod PRs, and a generated 50 mm print proof. The release checklist covers Railway staging, account migration, and physical printer and cutter proofing.
+
+The production build, TypeScript, lint, 19 Node tests, 41 Python tests with the live API check, and 19 browser scenarios passed. Digital proof checks confirmed an A4 PDF page, a 591 × 591 PNG, a correctly sized SVG with one closed cutter path, and a PDF CutContour spot separation. A private Docker service passed readiness, owner export and isolation across container replacement.
+
+Railway staging configuration, calibrated physical proofing, and device-specific registration remain open. No production or staging settings were changed.
+
+## 2026-12-27 Responsive editor refresh
+
+The editor now has a focused welcome screen, grouped desktop tools, clearer Save and Export actions, and a compact phone dock with an expandable tool list. Sticker properties surface dimensions and common edits first. The export dialog groups print, image and cutting options. Existing rendering, file formats, storage and physical dimensions are unchanged.
+
+The release-check script passed the production build, TypeScript, lint, 19 Node tests, 41 Python tests with the live API check, and 20 Chromium scenarios. One additional touch scenario verified crop, properties, export and viewport fit at 320 × 568, 390 × 844 and 844 × 390. Desktop and mobile screens were also reviewed visually. This is responsive web work tested with Chromium emulation. Safari and physical devices remain untested.

@@ -1,4 +1,5 @@
 import pytest
+from PIL import ImageChops
 from design import artwork
 
 
@@ -45,7 +46,7 @@ def test_uppercase_outline_and_old_design_compatibility():
     upper = artwork(dict(SPEC, uppercase=True))
     assert upper.tobytes() == artwork(dict(SPEC, text=SPEC['text'].upper())).tobytes()
     stroked = artwork(dict(SPEC, stroke=8, strokeColor='#ff0000'))
-    assert (255, 0, 0, 255) in stroked.getcolors(2048*2048)
+    assert (255, 0, 0, 255) in {color for _, color in stroked.getcolors(stroked.width * stroked.height)}
     assert stroked.getchannel('A').tobytes() == plain.getchannel('A').tobytes()
 
 
@@ -55,7 +56,29 @@ def test_composed_text_stays_at_requested_position_and_inside_base():
                italic=False,align='center',ink='#ffffff',fill='#ffffff',
                x=0,y=0,size=20,rotation=0,opacity=100)
     image=artwork(dict(base,elements=[layer]))
-    alpha=image.getchannel('A')
-    assert alpha.getpixel((50,50)) == 255
-    assert alpha.getpixel((1990,1990)) == 0
-    assert alpha.getpixel((1000,1200)) == 255
+    plain = artwork(base)
+    assert image.getchannel('A').tobytes() == plain.getchannel('A').tobytes()
+    changed = ImageChops.difference(image.convert('RGB'), plain.convert('RGB')).getbbox()
+    assert changed is not None
+    assert 0 <= changed[0] < changed[2] <= round(image.width * .2)
+    assert 0 <= changed[1] < changed[3] <= round(image.height * .2)
+
+
+def test_photo_layer_keeps_aspect_and_can_be_hidden(tmp_path, monkeypatch):
+    from PIL import Image
+    from uuid import uuid4
+    monkeypatch.chdir(tmp_path)
+    asset_id = str(uuid4())
+    image = Image.new('RGBA', (400, 200), '#12a97d')
+    image.save(asset_id + '.png')
+    base = dict(SPEC, shape='Transparent', text='')
+    layer = dict(SPEC, photo={'id': asset_id}, x=50, y=50, size=50, rotation=0, opacity=100)
+    output = artwork(dict(base, elements=[layer]))
+    x0, y0, x1, y1 = output.getbbox()
+    assert x1 - x0 == 2 * (y1 - y0)
+    rotated = artwork(dict(base, elements=[dict(layer, rotation=90)]))
+    x0, y0, x1, y1 = rotated.getbbox()
+    assert y1 - y0 == 2 * (x1 - x0)
+    label = dict(SPEC, elements=[dict(layer, hidden=True)])
+    assert artwork(label).tobytes() == artwork(SPEC).tobytes()
+    assert Image.open(asset_id + '.png').tobytes() == image.tobytes()

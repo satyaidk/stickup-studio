@@ -1,3 +1,4 @@
+import {defaultPaper,paperName} from './model';
 import { Field } from './components/Field';
 import { Handles } from './components/Handles'
 import { dragEdge } from './geometry'
@@ -41,6 +42,7 @@ export function Selection({
   apply,
   split
 }: Props) {
+  const format=paperName(doc.paper??defaultPaper);
   const {
     w: W,
     h: H,
@@ -359,7 +361,7 @@ export function Selection({
               <select value={scan} onChange={e=>rescan(e.target.value as typeof scan)}>
                 <option value="auto">Separate stickers</option>
                 <option value="separate">Separate touching corners</option>
-                <option value="bridge">Split narrow connections</option>
+                <option value="bridge-multi">Split narrow connections</option>
                 <option value="detail">Find faint or small details</option>
                 <option value="group">Join nearby pieces</option>
               </select>
@@ -444,12 +446,12 @@ export function Selection({
             edit(-1);
             select(undefined);
           }}>Reset selection</button>
-          {extract && boxes.length > 0 && <small>Batch extraction replaces the source on this page and adds more A4 pages if needed. Undo restores the sheet.</small>}
+          {extract && boxes.length > 0 && <small>Batch extraction replaces the source on this page and adds more pages if needed. Undo restores the sheet.</small>}
         </div>
         <div className="scan-actions">
           <button className="primary" disabled={extract && full && !region} onClick={finish}>
             <Check />{extract ? 'Extract sticker' : 'Apply crop'}</button>
-          {extract && boxes.length > 0 && <button className="wide" disabled={!included} onClick={addAll}>Extract {included} to A4</button>}
+          {extract && boxes.length > 0 && <button className="wide" disabled={!included} onClick={addAll}>Extract {included} to {format}</button>}
         </div>
         </div>
       </div>

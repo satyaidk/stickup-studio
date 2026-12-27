@@ -155,3 +155,66 @@ Follow the [Railway guide](RAILWAY.md) for branch selection, volume ownership, d
 
 ## 2026-12-26 Railway public link and storage
 Production stickup-studio is public at https://stickup-studio-production.up.railway.app with no login, so the project library is shared with anyone who has the link. A volume is mounted at /data. RAILWAY_RUN_UID=0 is set and left on because the new volume is root-owned, so the app runs as root; this differs from the temporary override in RAILWAY.md. Verified through the public URL: home page 200, one 8x8 PNG upload 200 (leaves a test asset), project list 200. Python tools, persistence across a redeploy and volume backups were not checked. Next: add authentication, then restore the non-root user.
+
+## 2026-12-26 Phase 0 audit and first Phase 1 reliability fix
+
+Feature branch codex/studio-development-audit is based on prod 076020f. See [audit](DEVELOPMENT_AUDIT.md) and [guide](DEVELOPMENT_GUIDE.md). Changes are limited to the bounded API body reader, standalone text bounds, shared design raster code, test coverage and documentation. Existing design data and storage formats are compatible. No runtime dependencies were added.
+
+Verification from the root with the Python virtual environment active:
+
+- npm run check passed TypeScript, lint and 18 Node tests.
+- npm run build passed.
+- STUDIO_TEST_API=1 python -m pytest services -q passed 36 tests against a local production build.
+- node tests/browser/editor.cjs passed ten subtests and the parent test. node tests/browser/recovery.cjs passed six tests with the installed Chromium. Both used disposable server storage.
+
+Finish Phase 1 with flip behavior, transform consistency and saved-project lifecycle. Verify production volume permissions and access before introducing real user data. Release still requires unified mixed-media silhouettes, configurable paper and print-ready PDF. Railway production was outside this validation run.
+
+## 2026-12-26 Phase 1 editor reliability and Phase 2 extraction increment
+
+Branch codex/studio-development-audit extends the audit commit d50f557. See API_CONTRACTS.md for orientation, the additive project_trash table and revision rules, and the new bridge-multi scan mode. EDITOR.md and DEVELOPMENT_GUIDE.md cover use and verification. Existing saved crops, masks and scan modes retain their source coordinate system.
+
+Verified with the repository's Python environment active and `STUDIO_DATA` pointing to a disposable directory. `npm run check` passed TypeScript, lint and 18 Node tests. `npm run build` passed. `STUDIO_TEST_API=1 python -m pytest services -q` passed 38 tests. With `STUDIO_BROWSER_EXECUTABLE=/usr/bin/chromium` and Playwright available, `node tests/browser/editor.cjs` passed ten scenarios and `node tests/browser/recovery.cjs` passed seven. No suite failures or skips in this final run.
+
+Next priorities are broader real-scan fixtures and worker cancellation, editable mixed-media composition with unified silhouette geometry, then configurable pages and dimension-verified PDF. Public release still requires project ownership and deployment verification. This increment has no new environment variables and remains local for review.
+
+## 2026-12-26 Phase 3–5 composition and print increment
+
+Development branch codex/studio-development-audit extends e5023e3. Read DEVELOPMENT_AUDIT.md, API_CONTRACTS.md and PRINT_SPEC.md for the feature status and contract. Photos retain asset references and layer controls. Offset and convex cut geometry affect the cut guide and SVG, while printed artwork keeps its original silhouette. The optional project paper setting applies to all pages. Legacy projects retain A4 with a 5 mm margin.
+
+With the local virtual environment active, npm run check passed type checking, lint and 18 Node tests. npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 40 tests against disposable production storage. node tests/browser/editor.cjs passed ten interaction scenarios. node tests/browser/recovery.cjs passed the seven existing tests. The new photo and PDF case passed on rerun after the test was corrected to read the downloaded file. PDF dimensions were checked with pdfinfo and the route integration suite. Refer to DEVELOPMENT_GUIDE.md for browser setup and reproduction.
+
+Next work is independent bleed and PDF registration marks, proofing with real printers and cutter software, and private multi-user storage plus deployment verification. No runtime configuration changed. This increment uses the existing virtual environment and npm start setup and has no new dependencies.
+
+## 2026-12-26 Phase 5 finishing and Phase 6 deployment checks
+
+Branch codex/studio-development-audit extends 3fd210f. See PRINT_SPEC.md and API_CONTRACTS.md for PDF options, page clearance and the CutContour spot separation. ReportLab 4.5.1 is pinned in the existing worker requirements. No frontend dependency, environment setting, or storage schema was added. The bounded worker implementation is in app/imageWorker.ts.
+
+From the root with the virtual environment active, npm run check passed TypeScript, lint and 18 Node tests, and npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 41 tests against disposable production storage. The Chromium editor and recovery suites passed ten and eight scenarios. pdfinfo and raster proofing verified two Letter pages, corner marks and bleed. The Node suite verified queue overload, cancellation and recovery.
+
+The Docker build initially lacked trust for Cloud HTTPS package downloads. A session-only BuildKit CA mount preserved TLS verification and the build passed without changing the repository Dockerfile. A network-isolated container running as UID 1000 rendered text, imported artwork, saved a project and exported a decorated PDF. A replacement container read the project and normalized artwork from the same disposable volume. Railway and physical equipment were outside this verification run.
+
+Next priorities are account ownership and authorization for public projects, calibrated print and cutter proofing, and cutter-specific registration modes. This increment remains on the local development branch.
+
+## 2026-12-27 Phase 6 private workspaces
+
+The local codex/private-workspaces branch starts from stage at 45a21a5. The entry page challenges through proxy.ts and each API handler authorizes storage through app/workspaceAccess.ts. With STUDIO_REQUIRE_AUTH=1, an absent or invalid STUDIO_ACCOUNTS setting returns 503. When configured, credentials select one account's directory. Set STUDIO_DATA to the usual persistent volume. Account digests and passwords are managed separately from that volume. No application dependencies changed.
+
+With the existing virtual environment active, npm run check passed TypeScript, lint and 19 Node tests. npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 41 tests against disposable production storage. Chromium passed ten editor scenarios and nine recovery scenarios including sign-in and library isolation. A non-root Docker smoke test confirmed the login challenge, private cache policy, owner PDF access and account isolation across container replacement. The container build used the session CA as a build secret. See DEVELOPMENT_GUIDE.md and PRIVATE_WORKSPACES.md for setup and verification.
+
+Next, validate private mode on Railway staging with disposable accounts and a backup before assigning any legacy library. Then run an actual-size printer proof and confirm CutContour and registration behavior on the intended cutter. No Railway settings changed, and this increment remains local until a PR is requested.
+
+## 2026-12-27 Stage release PR preparation
+
+The codex/private-workspaces branch contains the private workspace commit e848f65 and the release verification changes. /healthz checks configuration and storage without exposing account data or requiring sign-in. Set Railway's health check to /healthz. The GitHub workflow runs scripts/release-check.sh and publishes a disposable 50 mm proof for the physical checks in RELEASE_CHECKLIST.md. No application dependencies were added.
+
+Verified with the existing virtual environment and Chromium active. bash scripts/release-check.sh passed npm run check, npm run build, 41 Python tests with the live API flag, ten editor scenarios and nine recovery scenarios. npm run check also passed the updated readiness assertions for 19 total Node tests. A non-root Docker build and disposable volume replacement confirmed readiness, private sign-in, owner export and cross-account isolation. The Cloud build mounted its CA as a BuildKit secret. The digital print proof dimensions and spot separation were checked independently.
+
+For staging, deploy stage with STUDIO_REQUIRE_AUTH=1, STUDIO_ACCOUNTS and the usual writable STUDIO_DATA volume. No Railway credentials or staging deployment were available in the current workspace. Verify staging over HTTPS and perform physical printer and cutter checks before promoting. Use the device's documented registration workflow if generic marks do not apply.
+
+## 2026-12-27 Desktop and mobile workspace redesign
+
+The local codex/responsive-studio-ui branch starts from stage at 4847258. Welcome, Header, ToolRail, Workspace, Inspector and ExportPanel carry the workflow changes. studio-shell.css styles the responsive shell while retaining the existing editor dialogs and production logic. The [UI audit](UI_AUDIT.md) describes the behavior and coverage. No dependencies or environment settings changed.
+
+With the existing Python environment and Chromium available, bash scripts/release-check.sh passed TypeScript, lint, 19 Node tests, the production build, 41 Python tests with the live API check, ten editor scenarios and ten recovery and touch scenarios. The touch test verifies that a small portrait screen keeps key actions reachable and that landscape still supports the properties panel. Desktop and mobile screenshots were captured locally. No deployment was changed.
+
+Next UI checks are native Safari and Android touch behavior, virtual keyboards and screen-reader navigation. Railway staging and physical printer and cutter verification remain separate release tasks.

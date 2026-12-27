@@ -10,18 +10,11 @@ export function SelectPanel() {
     unit,
     setUnits,
     edit,
-    sheet
+    sheet, paper
   } = useEditor();
   if (!selectedItem) return null;
-  return <article>
+  return <article className="artwork-controls">
     {selectedItem.design && <button className="primary" onClick={()=>open('Edit design')}>Edit design</button>}
-    <button className="primary" onClick={()=>open('Custom size')}><Scaling/>Custom sticker size</button>
-    <button className="wide" onClick={() => choose('Extract')}>
-      <Scissors />Extract stickers</button>
-    <button className="wide" onClick={() => choose('Enhance')}>
-      <Sparkles />{selectedItem.enhance ? 'Adjust enhancement' : 'Enhance print quality'}</button>
-    <button className="wide" onClick={() => choose('Crop')}>
-      <Crop />Crop visually</button>
     <div className="row">
       <strong>
         <Link2 />Artwork size</strong>
@@ -39,28 +32,36 @@ export function SelectPanel() {
           h: selectedItem.h * f
         });
       }} />)}</div>
-    {sheet && <div className="pair">
-      <Field label="Center X (mm)" value={selectedItem.x} max={210} on={x => edit({
-        x
-      })} />
-      <Field label="Center Y (mm)" value={selectedItem.y} max={297} on={y => edit({
-        y
-      })} />
-    </div>}
-    <small>Drag corners to scale, sides to stretch. Hold Shift while rotating to snap every 15°.</small>
-    <Field label="Rotation (°)" min={-360} max={360} value={selectedItem.angle} on={angle => edit({
-      angle
-    })} />
-    <div className="row">
-      {[-90, 0, 90].map(step => (
-        <button key={step} onClick={() => edit({angle: step ? (selectedItem.angle + step + 720) % 360 : 0})}>
-          {step === 0 ? 'Reset' : step > 0 ? '+90°' : '−90°'}
-        </button>
-      ))}
+    <button className="wide size-action" onClick={()=>open('Custom size')}><Scaling/>Set finished size</button>
+    <div className="artwork-quick-tools">
+      <button className="wide" onClick={()=>choose('Crop')}><Crop/>Crop</button>
+      <button className="wide" onClick={()=>choose('Mask')}><Blend/>Background</button>
+      <button className="wide" onClick={()=>choose('Outline')}><ScanLine/>Border</button>
     </div>
-    <button className="wide" onClick={() => choose('Mask')}>
-      <Blend />Edit background</button>
-    <button className="wide" onClick={() => choose('Outline')}>
-      <ScanLine />Edit outline</button>
+    <details className="artwork-transform">
+      <summary>Position, rotation &amp; flip</summary>
+      {sheet && <div className="pair">
+        <Field label="Center X (mm)" value={selectedItem.x} max={paper.width} on={x=>edit({x})}/>
+        <Field label="Center Y (mm)" value={selectedItem.y} max={paper.height} on={y=>edit({y})}/>
+      </div>}
+      <Field label="Rotation (°)" min={-360} max={360} value={selectedItem.angle} on={angle=>edit({angle})}/>
+      <div className="row">
+        {[-90, 0, 90].map(step => (
+          <button key={step} onClick={() => edit({angle: step ? (selectedItem.angle + step + 720) % 360 : 0})}>
+            {step === 0 ? 'Reset' : step > 0 ? '+90°' : '−90°'}
+          </button>
+        ))}
+      </div>
+      <div className="pair">
+        <button aria-pressed={!!selectedItem.flipX} onClick={()=>edit({flipX:!selectedItem.flipX})}>Flip horizontally</button>
+        <button aria-pressed={!!selectedItem.flipY} onClick={()=>edit({flipY:!selectedItem.flipY})}>Flip vertically</button>
+      </div>
+      <small>Drag corner handles to resize. Hold Shift while rotating to snap every 15°.</small>
+    </details>
+    <details className="artwork-transform">
+      <summary>Extract &amp; enhance</summary>
+      <button className="wide" onClick={()=>choose('Extract')}><Scissors/>Extract stickers</button>
+      <button className="wide" onClick={()=>choose('Enhance')}><Sparkles/>{selectedItem.enhance?'Adjust enhancement':'Enhance print quality'}</button>
+    </details>
   </article>;
 }

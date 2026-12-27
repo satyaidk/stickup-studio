@@ -4,7 +4,7 @@ import { useEditor } from '../editor';
 export function StickerInfo() {
   const {
     selectedItem, selectedIds, selectItem, copySticker,
-    selectedIndex,
+    selectedIndex,nativePpi,ppi,
     duplicate,
     remove
   } = useEditor();
@@ -22,7 +22,14 @@ export function StickerInfo() {
   </article>;
   return <article className="sticker-info">
     <div className="row">
-      <strong>Sticker {selectedIndex + 1}</strong>
+      <div className="sticker-identity">
+        <span className="sticker-thumbnail" aria-hidden="true"
+          style={{backgroundImage:'url(/api/assets?id='+selectedItem.asset.id+')'}}/>
+        <div>
+          <strong>{selectedItem.layerName ?? 'Sticker '+(selectedIndex+1)}</strong>
+          <small className={nativePpi<ppi?'warning':''}>{nativePpi} native PPI{nativePpi<ppi?' · Below print target':''}</small>
+        </div>
+      </div>
       <button title="Duplicate" onClick={duplicate}>
         <Copy />
       </button>

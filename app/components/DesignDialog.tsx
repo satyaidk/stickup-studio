@@ -1,8 +1,8 @@
 import {useEffect,useState,useRef} from 'react'
-import {ArrowUp,ArrowDown,Copy,Trash2,Eye,EyeOff,Plus} from 'lucide-react'
+import {ArrowUp,ArrowDown,Copy,Trash2,Eye,EyeOff,Plus,ImagePlus} from 'lucide-react'
 import {pagesOf} from '../pages'
-import {AlignCenter,AlignLeft,AlignRight,Bold,Italic,X,Type,RectangleHorizontal,Circle,Square,Star,Badge,Heart} from 'lucide-react'
-import {type Design,type DesignElement,type Item} from '../model'
+import {AlignCenter,AlignLeft,AlignRight,Bold,Italic,X,Type,RectangleHorizontal,Circle,Square,Star,Badge,Heart,SquareDashed} from 'lucide-react'
+import {asset,type Design,type DesignElement,type Item} from '../model'
 import {useEditor} from '../editor'
 import {request} from '../apiClient'
 
@@ -17,6 +17,9 @@ export function DesignDialog({item}:{item?:Item}) {
   const {open,applyDesign,modal,doc}=useEditor()
   const [design,set]=useState(item?.design??initial)
   const [index,select]=useState(-1)
+  const [importing,setImporting]=useState(false)
+  const [importError,setImportError]=useState('')
+  const photoInput=useRef<HTMLInputElement>(null)
   const elements=design.elements??[]
   const element=elements[index]
   const spec=element??design
@@ -33,22 +36,36 @@ export function DesignDialog({item}:{item?:Item}) {
   const [target,paint]=useState<'ink'|'fill'|'strokeColor'>('fill')
   const [preview,show]=useState<{spec:Design,url:string,blob:Blob}>()
   const [failed,fail]=useState<{spec:Design,message:string}>()
-  const text=!!spec.text.trim()
+  const transparent=!element&&design.shape==='Transparent'
+  const photo=!!element?.photo
+  const text=!photo&&!transparent&&!!spec.text.trim()
   const plain=spec.shape==='Text only'
   const colorKey=target==='strokeColor'&&text&&spec.stroke?'strokeColor':
     plain?'ink':!text||target!=='ink'?'fill':'ink'
-  const invalid=[design,...elements].findIndex(s=>s.text.split('\n').length>5||
-    (s.shape==='Text only'?!s.text.trim():s.text.trim()&&s.ink===s.fill&&!s.stroke))
-  const problem=invalid<0?'':(invalid?'Layer '+invalid:'Base')+' needs visible text or a shape, with up to five lines and contrasting colors.'
-  const ready=preview?.spec===design&&!problem
+  const invalid=[design,...elements].findIndex(s=>!('photo' in s && s.photo)&&s.shape!=='Transparent'&&(s.text.split('\n').length>5||
+    (s.shape==='Text only'?!s.text.trim():s.text.trim()&&s.ink===s.fill&&!s.stroke)))
+  const problem=design.shape==='Transparent'&&!elements.some(layer=>!layer.hidden) ? 'Add a visible image, shape or text layer.' : invalid<0?'':(invalid?'Layer '+invalid:'Base')+' needs visible text or a shape, with up to five lines and contrasting colors.'
+  const ready=preview?.spec===design&&!problem&&!importing
   const reset=item && (item.crop.some(Boolean)||item.strokes.length||item.remove||item.samples?.length||item.lasso||item.region||item.trim||item.feather)
   function update(patch:Partial<DesignElement>){
     set(current=>index<0?{...current,...patch}:{...current,elements:current.elements?.map((s,n)=>n===index?{...s,...patch}:s)})
   }
   function add(layer:DesignElement){
-    set({...design,elements:[...elements,layer]})
+    set(current=>({...current,elements:[...(current.elements??[]),{...layer,id:crypto.randomUUID()}]}))
     select(elements.length)
     paint(layer.shape==='Text only'?'ink':'fill')
+  }
+  async function importPhoto(file:File) {
+    setImporting(true)
+    setImportError('')
+    try {
+      const source=asset.parse(await (await request('assets',file)).json())
+      add({...initial,photo:source,x:50,y:50,size:75,rotation:0,opacity:100})
+    } catch(error) {
+      setImportError(error instanceof Error?error.message:'Could not import the image.')
+    } finally {
+      setImporting(false)
+    }
   }
   function move(offset:number){
     const next=[...elements]
@@ -73,7 +90,7 @@ export function DesignDialog({item}:{item?:Item}) {
   return <div className="shade">
     <div role="dialog" aria-label={modal} aria-modal="true" className="design-dialog">
       <div className="row"><h2>{modal}</h2><button title="Close" onClick={()=>open('')}><X/></button></div>
-      <form onSubmit={e=>{
+      <form inert={importing} onSubmit={e=>{
         e.preventDefault()
         if(ready&&preview)applyDesign(design,preview.blob,Number(new FormData(e.currentTarget).get('length')))
       }}>
@@ -102,9 +119,18 @@ export function DesignDialog({item}:{item?:Item}) {
             <button type="button" disabled={elements.length>=12} onClick={()=>add({...initial,text:'',shape:'Star',
               fill:'#ffdf71',x:80,y:12,size:25,rotation:0,opacity:100})}><Plus/>Add shape</button>
           </div>
+          <input ref={photoInput} type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={e=>{
+            const file=e.currentTarget.files?.[0]
+            e.currentTarget.value=''
+            if(file)void importPhoto(file)
+          }}/>
+          <button type="button" disabled={importing||elements.length>=12} onClick={()=>photoInput.current?.click()}>
+            <ImagePlus/>{importing?'Importing image…':'Add image'}
+          </button>
+          {importError&&<small role="alert">{importError}</small>}
           {!!elements.length&&<label>Design layer<select value={index} onChange={e=>select(+e.target.value)}>
             <option value={-1}>Base · {design.shape}</option>
-            {elements.map((s,n)=><option key={n} value={n}>{n+1} · {s.text.trim().slice(0,24)||s.shape}{s.hidden?' (hidden)':''}</option>)}
+            {elements.map((s,n)=><option key={s.id??n} value={n}>{n+1} · {s.photo?'Image':s.text.trim().slice(0,24)||s.shape}{s.hidden?' (hidden)':''}</option>)}
           </select></label>}
           {element&&<>
             <div className="element-actions">
@@ -120,10 +146,15 @@ export function DesignDialog({item}:{item?:Item}) {
                 <label key={key}>{label} · {element[key]}{key==='rotation'?'°':'%'}<input type="range" min={min} max={max} value={element[key]} onChange={e=>update({[key]:+e.target.value})}/></label>)}
             </div>
           </>}
+          {!photo&&<>
           <strong>Shape</strong>
           <div className="design-shapes">{shapes.map(([shape,Icon])=>
             <button key={shape} type="button" title={shape} aria-label={shape} aria-pressed={shape===spec.shape}
-              onClick={()=>update({shape})}><Icon/></button>)}</div>
+              onClick={()=>update({shape})}><Icon/></button>)}
+            {!element&&<button type="button" title="Transparent" aria-label="Transparent" aria-pressed={transparent}
+              onClick={()=>update({shape:'Transparent'})}><SquareDashed/></button>}
+          </div>
+          {!transparent&&<>
           <label>Text<textarea data-initial-focus maxLength={160} rows={3} value={spec.text}
             placeholder="Leave empty for a plain shape" onChange={e=>update({text:e.target.value})}/></label>
           <small>Up to five lines. Clear the text for a plain shape.</small>
@@ -165,6 +196,8 @@ export function DesignDialog({item}:{item?:Item}) {
           <div className="design-colors">{palettes[palette].map(color=>
             <button type="button" key={color} title={'Use '+color} aria-pressed={spec[colorKey]===color}
               style={{background:color}} onClick={()=>update({[colorKey]:color})}/>)}</div>
+          </>}
+          </>}
           <label>Longest side (mm)<input type="number" required name="length" min="1" max="500" step="any"
             defaultValue={item?Math.max(item.w,item.h):60}/></label>
           {!!reset&&<small>Updating the source resets the crop and mask. Undo restores them.</small>}

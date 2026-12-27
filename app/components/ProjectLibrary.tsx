@@ -1,15 +1,16 @@
 import {useState} from 'react';
 import {Copy, FileClock, FolderOpen, History, Trash2} from 'lucide-react';
 import {request} from '../apiClient';
-import {useEditor, type VersionEntry} from '../editor';
+import {useEditor, type SavedEntry, type VersionEntry} from '../editor';
 
 const time = (timestamp:number) => new Date(timestamp).toLocaleString(undefined,{
   dateStyle:'medium',timeStyle:'short'
 });
 const pageCount = (n:number)=> n===1?'1 page':n+' pages';
 
-function SavedProject({id,name}:{id:string;name:string}) {
-  const {loadProject}=useEditor();
+function SavedProject(entry:SavedEntry) {
+  const {id,name}=entry;
+  const {loadProject,trashProject}=useEditor();
   const [versions,setVersions]=useState<VersionEntry[]>();
   const [waiting,setWaiting]=useState(false);
   const [failed,setFailed]=useState(false);
@@ -32,6 +33,7 @@ function SavedProject({id,name}:{id:string;name:string}) {
       </button>
       <button disabled={waiting} aria-expanded={!!versions} aria-label={'Version history for '+name}
         className="link" onClick={toggleHistory}><History/>{waiting?'Loading…':'History'}</button>
+      <button className="warning" title={'Move '+name+' to Trash'} onClick={()=>trashProject(entry)}><Trash2/></button>
     </div>
     {failed && <small role="alert">Could not load history. Try again.</small>}
     {versions && <div className="version-list">
@@ -44,7 +46,7 @@ function SavedProject({id,name}:{id:string;name:string}) {
 }
 
 export function ProjectLibrary() {
-  const {doc,list,drafts,discardDraft,loadProject,newProject,saveCopy}=useEditor();
+  const {doc,list,drafts,discardDraft,loadProject,newProject,saveCopy,trash,restoreProject}=useEditor();
   return <div className="project-library">
     {!!drafts.length && <>
       <h3>Recovery drafts</h3>
@@ -59,6 +61,13 @@ export function ProjectLibrary() {
     <h3>Saved on this device</h3>
     {!list.length && <p>No projects saved yet. Use Save in the top bar to keep a version here.</p>}
     {list.map(a=><SavedProject key={a.id} {...a}/>)}
+    {!!trash.length && <details>
+      <summary>Trash ({trash.length})</summary>
+      {trash.map(entry=><div className="library-entry library-row" key={entry.id}>
+        <span>{entry.name}<small> · {time(entry.removed)}</small></span>
+        <button className="link" aria-label={'Restore '+entry.name} onClick={()=>restoreProject(entry)}>Restore</button>
+      </div>)}
+    </details>}
     <div className="library-actions">
       <button className="link" onClick={newProject}>New project</button>
       {!!doc.id && <button className="wide" title="Save the open project under a new name and switch to the copy" onClick={saveCopy}>

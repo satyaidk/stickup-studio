@@ -5,7 +5,9 @@ const {randomUUID} = require('node:crypto')
 const {test} = require('node:test')
 
 test('editor interactions', async t => {
-  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome'})
+  const browser = await chromium.launch(process.env.STUDIO_BROWSER_EXECUTABLE
+    ? {executablePath:process.env.STUDIO_BROWSER_EXECUTABLE}
+    : {channel:process.env.CHROME_CHANNEL || 'chrome'})
   t.after(()=>browser.close())
   const p = await browser.newPage({viewport:{width:1366,height:850}})
   p.setDefaultTimeout(6000)
@@ -65,7 +67,7 @@ test('editor interactions', async t => {
   await t.test('layer names, group membership, lock, visibility and duplication',async()=>{
     await start()
     await click('[title=Duplicate]')
-    await click('nav button:text-is("Layers")')
+    await click('nav [title="Layers"]')
     const name=p.getByLabel('Layer name')
     await name.fill('Bluebird')
     await name.press('Enter')
@@ -83,7 +85,7 @@ test('editor interactions', async t => {
     assert.equal(await p.locator('.layer-choice input:checked').count(),2)
     await key('Control+d')
     assert.equal(await count(),4)
-    await click('nav button:text-is("Layers")')
+    await click('nav [title="Layers"]')
     await click('[title="Hide Group 2"]')
     assert.equal(await count(),2)
     await undo()
@@ -94,7 +96,7 @@ test('editor interactions', async t => {
   await t.test('commands affect the selection and undo restores it',async()=>{
     await start()
     await click('[title=Duplicate]')
-    await click('nav button:text-is("Layers")')
+    await click('nav [title="Layers"]')
     const boxes=p.locator('.layer-choice input')
     await boxes.last().check()
     await key('Delete')

@@ -88,3 +88,29 @@ Set the longest artwork side in mm before adding. Select one design and choose E
 Open Design and choose a base shape or transparent text. The base defines the sticker frame. Add text and Add shape create independent layers above it. Choose an entry in Design layer to edit it. Drag across the preview or use Horizontal and Vertical to move the selected layer through the available space. Zero aligns the layer to the left or top and 100 aligns it to the right or bottom. Size is a percentage of the largest fit after rotation. Layers stay inside the rectangular frame and can extend past curved edges.
 
 Up to 12 extra layers can be moved forward or backward, hidden, duplicated and deleted. A hidden layer remains editable and is omitted from rendered artwork. Lettering effects provide all caps and text outlines. All caps preserves the original typed text. Choose a palette, the color target and a swatch. Project reuses colors from existing designs across the project's pages. Add sticker or Update sticker saves the composition as one sheet item. Undo on the sheet reverts the whole edit.
+
+### Text-only artwork
+
+A standalone Text only design renders to the visible lettering bounds with one transparent pixel around the edge. This reduces blank space in the sticker preview and makes the initial size reflect the lettering. Designs with layers still render into their existing composition frame. Saved artwork continues to use its existing asset until an edit creates a new one.
+
+### Flip artwork and manage saved projects
+
+Select a sticker and open Properties to flip it horizontally or vertically in its own axes. Rotate and resize handles stay in place. Crop and extraction continue to edit the source orientation. Mask brushes can be used on the mirrored canvas. Undo and redo record flips like other artwork edits.
+
+The Open project library can move saved projects to Trash and restore them with their history. Trash keeps editable artwork and original assets. An open project stays in the editor when moved to Trash. Restore and reopen it to resume editing that save, or use Save a copy to preserve the open edits separately.
+
+### Split stickers joined by narrow connections
+
+In Extract, choose Split narrow connections when two to four nearby designs are connected by thin artwork. The mode proposes boundaries on the original sheet. Inspect the regions before extracting, then join or redraw them if a connection belongs to a single design. Previously saved extraction settings keep their original behavior.
+
+### Photo composition, cut clearance and paper
+
+In Design, choose a Transparent base and add an image, text or shapes. An image layer retains its uploaded asset and can be moved, resized, rotated, hidden, duplicated and reordered. Save and reopen the design to edit those layers again. Photo layers contribute to the effective PPI estimate. The final design uses the selected composition frame.
+
+In Outline, set the cut offset in millimetres. Use One path around all artwork for a convex enclosure around separate elements. This may enclose empty space between distant elements. The printed border stays independent of the cut path.
+
+Under Print settings on a sheet, choose A4, A5, A3, Letter or custom paper and set orientation and margin. Applying paper settings keeps physical sticker sizes and rearranges movable stickers if necessary. A change that cannot fit every page is rejected. Remove guides outside the new dimensions before applying a smaller size. Export offers artwork-only PDF, artwork with cutlines in SVG, and separate cutline SVGs.
+
+### Finish a sheet PDF
+
+In Export, open PDF print options before downloading all pages. Choose a bleed width to extend edge color, turn on generic corner registration marks, or include a vector CutContour spot separation. The options apply to this export. Keep enough space between stickers for bleed and use actual-size printing to preserve dimensions.

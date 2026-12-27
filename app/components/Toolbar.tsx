@@ -17,7 +17,7 @@ export function Toolbar() {
         className={!showSheet ? 'active' : ''} onClick={focusSticker}>
         <Sticker />Single</button>
       <button aria-pressed={showSheet} className={showSheet ? 'active' : ''} onClick={switchSheet}>
-        <Grid2X2 />{sheet && !showSheet?'Back to A4':'A4 sheet'}</button>
+        <Grid2X2 />{sheet && !showSheet?'Back to sheet':'Sticker sheet'}</button>
     </div>
     <div className="flex items-center" hidden={!selectedItem && !sheet}>
       <button title="Zoom out" onClick={() => setZoom(Math.max(.05, zoom / 1.25))}>

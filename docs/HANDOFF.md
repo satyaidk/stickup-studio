@@ -176,3 +176,11 @@ Branch codex/studio-development-audit extends the audit commit d50f557. See API_
 Verified with the repository's Python environment active and `STUDIO_DATA` pointing to a disposable directory. `npm run check` passed TypeScript, lint and 18 Node tests. `npm run build` passed. `STUDIO_TEST_API=1 python -m pytest services -q` passed 38 tests. With `STUDIO_BROWSER_EXECUTABLE=/usr/bin/chromium` and Playwright available, `node tests/browser/editor.cjs` passed ten scenarios and `node tests/browser/recovery.cjs` passed seven. No suite failures or skips in this final run.
 
 Next priorities are broader real-scan fixtures and worker cancellation, editable mixed-media composition with unified silhouette geometry, then configurable pages and dimension-verified PDF. Public release still requires project ownership and deployment verification. This increment has no new environment variables and remains local for review.
+
+## 2026-12-26 Phase 3–5 composition and print increment
+
+Development branch codex/studio-development-audit extends e5023e3. Read DEVELOPMENT_AUDIT.md, API_CONTRACTS.md and PRINT_SPEC.md for the feature status and contract. Photos retain asset references and layer controls. Offset and convex cut geometry affect the cut guide and SVG, while printed artwork keeps its original silhouette. The optional project paper setting applies to all pages. Legacy projects retain A4 with a 5 mm margin.
+
+With the local virtual environment active, npm run check passed type checking, lint and 18 Node tests. npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 40 tests against disposable production storage. node tests/browser/editor.cjs passed ten interaction scenarios. node tests/browser/recovery.cjs passed the seven existing tests. The new photo and PDF case passed on rerun after the test was corrected to read the downloaded file. PDF dimensions were checked with pdfinfo and the route integration suite. Refer to DEVELOPMENT_GUIDE.md for browser setup and reproduction.
+
+Next work is independent bleed and PDF registration marks, proofing with real printers and cutter software, and private multi-user storage plus deployment verification. No runtime configuration changed. This increment uses the existing virtual environment and npm start setup and has no new dependencies.

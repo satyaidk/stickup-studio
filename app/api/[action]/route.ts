@@ -5,7 +5,9 @@ import {tmpdir} from 'node:os'
 import sharp from 'sharp'
 import {resolve} from 'node:path'
 import {z} from 'zod'
-import {project,asset,design} from '../../model'
+import {fits} from '../../packing'
+import {pagesOf} from '../../pages'
+import {project,asset,design,defaultPaper} from '../../model'
 
 const serverless=!!(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME ||
  process.env.LAMBDA_TASK_ROOT || process.cwd()==='/var/task')
@@ -216,16 +218,31 @@ export async function POST(req:Request){
      return Response.json({id:doc.id,revision})
    }finally{db.close()}
  }
- if(action==='render'&&doc.items.length){
- const mode=z.enum(['single','hd','fourK','compare','sheet','preview','previews','detect','cutline','sheetCut']).parse(raw.mode)
- if(mode==='sheet'||mode==='sheetCut'){
+ if(action==='render'&&(doc.items.length||raw.mode==='sheetPdf')){
+ const mode=z.enum(['single','hd','fourK','compare','sheet','preview','previews','detect','cutline','sheetCut','stickerSvg','sheetSvg','singlePdf','sheetPdf']).parse(raw.mode)
+ if(mode==='sheet'||mode==='sheetCut'||mode==='sheetSvg'){
    doc.items=doc.items.filter(i=>!i.hidden)
    if(!doc.items.length)return error('Show a layer before exporting this page.')
  }
+ if(mode==='sheetPdf'){
+   const pages=pagesOf(doc)
+   const paper=doc.paper??defaultPaper
+   const width=Math.round(paper.width*doc.ppi/25.4),height=Math.round(paper.height*doc.ppi/25.4)
+   if(width*height>40_000_000 || width*height*pages.length>60_000_000){
+     return error('PDF exceeds the print size limit. Lower the target PPI or export fewer pages.')
+   }
+   for(const [index,page] of pages.entries()){
+     const visible=page.items.filter(item=>!item.hidden)
+     if(visible.some(item=>!fits(item,visible,page.gap??3,paper))){
+       return error('Check sticker clearance and margins on page '+(index+1)+'.')
+     }
+   }
+ }
  if(mode==='previews'&&doc.items.length>8)return error('Preview batch too large')
  const result=processImage(mode,JSON.stringify(doc))
+ if(mode==='singlePdf'||mode==='sheetPdf')return new Response(new Uint8Array(result),{headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="stickers.pdf"'}})
  if(mode==='detect'||mode==='previews')return Response.json(JSON.parse(result.toString()))
- if(mode==='cutline'||mode==='sheetCut')return new Response(result.toString(),{headers:{'Content-Type':'image/svg+xml','Content-Disposition':'attachment; filename="cutline.svg"'}})
+ if(mode==='cutline'||mode==='sheetCut'||mode==='stickerSvg'||mode==='sheetSvg')return new Response(result.toString(),{headers:{'Content-Type':'image/svg+xml','Content-Disposition':'attachment; filename="cutline.svg"'}})
  return png(result)
  }
  }catch(e){

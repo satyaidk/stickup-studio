@@ -40,3 +40,18 @@ def test_flip_mirrors_cropped_sticker_and_mask_before_rotation(tmp_path, monkeyp
     rotated = sticker(dict(item, flipX=True, flipY=True, angle=90), 2)
     assert rotated.size == expected.size
     assert rotated.tobytes() == expected.tobytes()
+
+
+def test_cut_offset_and_unified_boundary_do_not_change_print_artwork():
+    from render import cut_geometry
+    from curves import curves
+    art = Image.new('RGBA', (140, 100))
+    draw = ImageDraw.Draw(art)
+    draw.rectangle((10, 20, 49, 79), fill='red')
+    draw.rectangle((90, 20, 129, 79), fill='green')
+    before = art.tobytes()
+    contour, pad = cut_geometry(art, 10, {'offset': 1, 'unified': True})
+    assert len(list(curves(art, 10))) == 2
+    assert len(list(curves(contour, 10))) == 1
+    assert contour.getbbox() == (pad, pad + 10, pad + 140, pad + 90)
+    assert art.tobytes() == before

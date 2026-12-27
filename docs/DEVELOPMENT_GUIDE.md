@@ -26,4 +26,6 @@ Open `http://127.0.0.1:3000`. For a disposable library, start the server with `S
 - For an extraction check, use a sheet with several designs joined by thin connections. Select **Split narrow connections**, inspect the boundaries, correct one selection, and render the saved sheet.
 - For a design regression check, create Text only artwork with an outline. Add it to the editor, save, reopen and edit it again. Check that the text stays editable and the original saved PNG remains available.
 
+For a multipage print check, select Letter landscape under Print settings, add a second page, then select Download all pages as PDF. Verify that each page is 792 × 612 points and print at actual size. For an SVG check, export a two-part sticker using its convex cutline and offset. The combined SVG should contain an Artwork group and a single closed path under CutContour.
+
 For persistent hosting, follow the [deployment instructions](DEPLOYMENT.md) and [Railway guide](RAILWAY.md). Restrict access to trusted users while project storage is shared.

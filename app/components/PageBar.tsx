@@ -1,12 +1,13 @@
 import {ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Files, Plus, Trash2} from 'lucide-react'
 import {useEffect, useRef, useState} from 'react'
-import type {SheetPage} from '../model'
+import type {Paper,SheetPage} from '../model'
 import {shapes} from '../apiClient'
 import {useEditor} from '../editor'
 import {pagesOf} from '../pages'
 
-function Thumbnail({page}:{page:SheetPage}) {
+function Thumbnail({page,paper}:{page:SheetPage;paper:Paper}) {
   return <span aria-hidden="true" className="page-preview" style={{
+    width:'auto',aspectRatio:paper.width/paper.height,
     backgroundColor:page.background?.mode==='solid'?page.background.color:'#fff'
   }}>
     {page.items.filter(i=>!i.hidden).map(item=>{
@@ -23,8 +24,8 @@ function Thumbnail({page}:{page:SheetPage}) {
         }}/>)
       })
       return <span key={item.id} style={{
-        left:item.x/210*100+'%',top:item.y/297*100+'%',width:item.w/210*100+'%',
-        height:item.h/297*100+'%',transform:'translate(-50%,-50%) rotate('+item.angle+'deg)',
+        left:item.x/paper.width*100+'%',top:item.y/paper.height*100+'%',width:item.w/paper.width*100+'%',
+        height:item.h/paper.height*100+'%',transform:'translate(-50%,-50%) rotate('+item.angle+'deg)',
         overflow:'hidden',
           clipPath:item.lasso && 'polygon('+item.lasso.map(([x,y])=>(x-l)/(1-l-r)*100+'% '+(y-t)/(1-t-b)*100+'%').join(',')+')',
         backgroundImage:clips.length?undefined:'url(/api/assets?id='+item.asset.id+')',
@@ -38,13 +39,13 @@ function Thumbnail({page}:{page:SheetPage}) {
 export function PageBar() {
   const [visible,show] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
-  const {doc, managePage, goToPage, open, conflict, selectedItem, selectedIds, nativePpi} = useEditor()
+  const {doc,paper, managePage, goToPage, open, conflict, selectedItem, selectedIds, nativePpi} = useEditor()
   const index = doc.pageIndex ?? 0
   const count = (doc.otherPages?.length ?? 0)+1
   useEffect(()=>{
     if(visible) strip.current?.querySelector('[aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'})
   },[visible,index,count])
-  return <footer className="page-bar" aria-label="A4 page controls">
+  return <footer className="page-bar" aria-label="Sheet page controls">
     {visible && <div className="page-film" ref={strip} id="page-thumbnails">
       {pagesOf(doc).map((page,n)=><div key={n} className="page-tile">
         <button className="preview-button" aria-current={n===index?'page':undefined}
@@ -62,7 +63,7 @@ export function PageBar() {
               buttons?.[n+(e.key==='ArrowLeft'?-1:1)]?.focus()
             }
           }}>
-          <Thumbnail page={page}/>{n+1}
+          <Thumbnail page={page} paper={paper}/>{n+1}
         </button>
         {count>1&&<button className="tile-delete" title={'Delete page '+(n+1)} onClick={()=>managePage('delete',n)}><Trash2/></button>}
       </div>)}
@@ -82,25 +83,25 @@ export function PageBar() {
     <button className="delete-page" title="Delete page" disabled={count===1} onClick={()=>managePage('delete')}><Trash2/></button>
     <span className={'page-status'+(conflict?' warning':'')}>
       {conflict ? 'Check spacing in Arrange' : selectedIds.length>1 ? selectedIds.length+' selected' : selectedItem ?
-        selectedItem.w.toFixed(1)+' × '+selectedItem.h.toFixed(1)+' mm · '+nativePpi+' PPI' : '210 × 297 mm'}
+        selectedItem.w.toFixed(1)+' × '+selectedItem.h.toFixed(1)+' mm · '+nativePpi+' PPI' : `${paper.width} × ${paper.height} mm`}
     </span>
     </div>
   </footer>
 }
 
 export function PageManager() {
-  const {doc, goToPage, managePage, open} = useEditor()
+  const {doc,paper, goToPage, managePage, open} = useEditor()
   const pages = pagesOf(doc)
   const current = doc.pageIndex ?? 0
   return <>
-    <p>New A4 pages use this page’s background and spacing. Duplicate a page to keep its stickers too.</p>
+    <p>New pages use this page’s background and spacing. Duplicate a page to keep its stickers too.</p>
     <div className="page-list">
       {pages.map((page,index)=>
         <div className="manager-line" key={index}>
           <button className={'wide'+(index===current?' active':'')}
             aria-current={index===current?'page':undefined}
             onClick={()=>index===current ? open('') : goToPage(index)}>
-            <Thumbnail page={page}/>
+            <Thumbnail page={page} paper={paper}/>
             Page {index+1}
             <small>{page.items.length} {page.items.length===1?'sticker':'stickers'}</small>
           </button>

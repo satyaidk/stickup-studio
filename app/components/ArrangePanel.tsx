@@ -6,7 +6,7 @@ import { Field } from './Field';
 import { useEditor } from '../editor';
 
 function PrecisionPanel(){
-  const {doc,items,selectedIds,moveSelection,snapping,setSnapping,rulers,setRulers,
+  const {doc,paper,items,selectedIds,moveSelection,snapping,setSnapping,rulers,setRulers,
     showGuides,setShowGuides,change,addGuide}=useEditor();
   const [axis,setAxis]=useState<'x'|'y'>('x');
   const guides=doc.guides??[];
@@ -21,8 +21,8 @@ function PrecisionPanel(){
         const delta=(key:'x'|'y')=>Number(data.get(key))===+box[key].toFixed(3)?0:Number(data.get(key))-box[key];
         moveSelection(delta('x'),delta('y'));
       }}>
-        <label>X (mm)<input name="x" type="number" min={0} max={210} step="any" required defaultValue={+box.x.toFixed(3)}/></label>
-        <label>Y (mm)<input name="y" type="number" min={0} max={297} step="any" required defaultValue={+box.y.toFixed(3)}/></label>
+        <label>X (mm)<input name="x" type="number" min={0} max={paper.width} step="any" required defaultValue={+box.x.toFixed(3)}/></label>
+        <label>Y (mm)<input name="y" type="number" min={0} max={paper.height} step="any" required defaultValue={+box.y.toFixed(3)}/></label>
         <button className="wide">Apply position</button>
       </form>
       <small>Measured from the top left of the page.</small>
@@ -39,7 +39,7 @@ function PrecisionPanel(){
       <label>Direction<select value={axis} onChange={e=>setAxis(e.target.value==='x'?'x':'y')}>
         <option value="x">Vertical</option><option value="y">Horizontal</option>
       </select></label>
-      <label>{axis==='x'?'From left':'From top'} (mm)<input type="number" key={axis} name="at" min={0} max={axis==='x'?210:297} step=".01" required defaultValue={axis==='x'?105:148.5}/></label>
+      <label>{axis==='x'?'From left':'From top'} (mm)<input type="number" key={axis} name="at" min={0} max={axis==='x'?paper.width:paper.height} step=".01" required defaultValue={(axis==='x'?paper.width:paper.height)/2}/></label>
       <button className="wide">Add guide</button>
     </form>
     {!!guides.length && <div className="guide-tags">{guides.map((g,n)=>
@@ -60,11 +60,11 @@ export function ArrangePanel() {
   return <>
     {sheet && <PrecisionPanel/>}
     {!!items.length && <article>
-      <strong>A4 layout · {items.length} {items.length===1?'sticker':'stickers'}</strong>
+      <strong>Sheet layout · {items.length} {items.length===1?'sticker':'stickers'}</strong>
       <Field label="Minimum spacing (mm)" max={20} value={gap} on={v => layout(items, v)} />
       <button className="primary" onClick={() => layout(items)}>
         <Grid2X2 />Auto-arrange</button>
-      <small>Keeps current sizes and 5 mm page margins. Drag stickers to move them. Crowded placements snap to free space.</small>
+      <small>Keeps current sizes and the current page margins. Drag stickers to move them. Crowded placements snap to free space.</small>
       {items.some(i=>i.locked||i.hidden||i.groupId) && <small>Groups, locked and hidden stickers stay in place and keep their sizes.</small>}
       <Field label="This page · longest side (mm)" min={1} max={200} value={allSize} on={setBatchSize} />
       <button className="wide" onClick={() => layout(items.map(a => {

@@ -102,3 +102,11 @@ The Open project library can move saved projects to Trash and restore them with 
 ### Split stickers joined by narrow connections
 
 In Extract, choose Split narrow connections when two to four nearby designs are connected by thin artwork. The mode proposes boundaries on the original sheet. Inspect the regions before extracting, then join or redraw them if a connection belongs to a single design. Previously saved extraction settings keep their original behavior.
+
+### Photo composition, cut clearance and paper
+
+In Design, choose a Transparent base and add an image, text or shapes. An image layer retains its uploaded asset and can be moved, resized, rotated, hidden, duplicated and reordered. Save and reopen the design to edit those layers again. Photo layers contribute to the effective PPI estimate. The final design uses the selected composition frame.
+
+In Outline, set the cut offset in millimetres. Use One path around all artwork for a convex enclosure around separate elements. This may enclose empty space between distant elements. The printed border stays independent of the cut path.
+
+Under Print settings on a sheet, choose A4, A5, A3, Letter or custom paper and set orientation and margin. Applying paper settings keeps physical sticker sizes and rearranges movable stickers if necessary. A change that cannot fit every page is rejected. Remove guides outside the new dimensions before applying a smaller size. Export offers artwork-only PDF, artwork with cutlines in SVG, and separate cutline SVGs.

@@ -8,7 +8,7 @@ import {edgeAllowance,resizeDimension,validDimensions,type Dimensions} from '../
 const rounded=(value:number)=>Number(value.toFixed(4))
 
 export function CustomSize({item}:{item:Item}){
-  const {unit,setUnits,edit,open,items,sheet,gap,ppi}=useEditor()
+  const {unit,setUnits,edit,open,items,sheet,gap,ppi,paper}=useEditor()
   const [linked,lock]=useState(true)
   const [include,includeEdges]=useState(true)
   const [size,setSize]=useState<Dimensions>({w:item.w,h:item.h})
@@ -17,7 +17,7 @@ export function CustomSize({item}:{item:Item}){
   const allowance=include?edges:0
   const valid=validDimensions(size)&&typing?.text!==''
   const candidate={...item,...size}
-  const fitted=valid&&sheet?place(candidate,items,gap):candidate
+  const fitted=valid&&sheet?place(candidate,items,gap,true,paper):candidate
   const shifted=fitted&&(fitted.x!==item.x||fitted.y!==item.y)
   const native=valid?quality(candidate):0
 

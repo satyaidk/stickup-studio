@@ -148,3 +148,11 @@ The development branch now supports horizontal and vertical sticker flips, recov
 Checks passed in the production build against disposable local data. npm run check passed TypeScript, lint and 18 Node tests. npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 38 tests. Installed Chromium passed ten editor interaction scenarios and seven recovery scenarios, including mirrored artwork and Trash, and multi-sticker detection through A4 export.
 
 No dependencies or environment settings were added. The changes are local. The audit retains the remaining work for richer composition, page formats, print-ready PDF and private project access.
+
+## 2026-12-26 Composition, paper and production export
+
+Photos can now be imported as editable design layers alongside text and shapes. The cutline supports an independent physical offset and an optional convex outline around multiple parts. Sheet paper supports A4, A5, A3, Letter and custom sizes, orientation and margins. Single-sticker and multipage PDF export preserve physical dimensions, and artwork SVG places raster artwork and vector cut paths in separate groups.
+
+Verified the production build, TypeScript, lint, 18 Node tests and 40 Python tests including the live API test. Chromium passed ten existing editor scenarios, seven recovery scenarios and the new photo-layer and multipage PDF download scenario. pdfinfo independently reported two 792 × 612 point Letter landscape pages. The Node tests verified the 50 mm single-sticker PDF page box and Letter PNG and SVG dimensions.
+
+The increment adds no runtime dependencies or environment variables. It remains on the development branch. Bleed, registration marks, vector PDF cutlines, wider cutter and print proofs, and private project access remain open.

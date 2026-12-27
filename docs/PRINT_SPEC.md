@@ -37,3 +37,9 @@ Provide practical instructions, not a claim that the browser can control every p
 5. Print a test page on plain paper and measure sticker dimensions before using expensive sticker paper.
 6. Allow ink to dry and follow the paper manufacturer's handling instructions.
 
+
+## Current production exports
+
+Print single-sticker PDFs and multipage sheet PDFs at actual size. The PDF page boxes are specified in points at 72 points per inch. Raster artwork is rendered at the chosen PPI and embedded at its intended physical scale. Transparency is composited onto white in PDF. PNG retains transparency and density metadata.
+
+The SVG with artwork contains an embedded PNG in Artwork and separately editable paths in CutContour. Use the cutline-only SVG when sending geometry to a cutter. The optional convex enclosure can enclose otherwise transparent gaps. Spot colors, registration marks, independent bleed and vector PDF cutlines remain future work.

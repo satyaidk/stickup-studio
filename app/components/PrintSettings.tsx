@@ -1,10 +1,11 @@
+import {PaperSettings} from './PaperSettings';
 import { Printer } from 'lucide-react';
 import { Field } from './Field';
 import { useEditor } from '../editor';
 
 export function PrintSettings() {
   const {
-    ppi,
+    ppi, sheet,
     change,
     selectedItem,
     nativePpi,
@@ -13,6 +14,7 @@ export function PrintSettings() {
   return <article>
     <strong>
       <Printer />Print settings</strong>
+    {sheet&&<PaperSettings/>}
     <Field label="Target resolution (PPI)" value={ppi} min={72} max={600} on={v => change({
       ppi: Math.round(v)
     })} />

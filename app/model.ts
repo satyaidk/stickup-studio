@@ -15,7 +15,7 @@ const lettering = z.object({
   font:z.enum(['Sans','Serif','Mono']),
   bold:z.boolean(), italic:z.boolean(),
   align:z.enum(['left','center','right']),
-  shape:z.enum(['Text only','Label','Circle','Square','Star','Seal','Heart']),
+  shape:z.enum(['Text only','Label','Circle','Square','Star','Seal','Heart','Transparent']),
   ink:z.string().regex(/^#[\da-f]{6}$/i),
   fill:z.string().regex(/^#[\da-f]{6}$/i),
   scale:z.int().min(30).max(100),
@@ -25,14 +25,17 @@ const lettering = z.object({
   strokeColor:z.string().regex(/^#[\da-f]{6}$/i).optional()
 })
 const element=lettering.extend({
+  id:z.uuid().optional(), photo:asset.optional(),
   x:z.number().min(0).max(100), y:z.number().min(0).max(100),
   size:z.int().min(5).max(100), rotation:z.int().min(-180).max(180),
   opacity:z.int().min(1).max(100),hidden:z.boolean().optional()
-}).refine(d=>d.shape!=='Text only'||!!d.text.trim())
+}).refine(d=>!!d.photo||(d.shape!=='Transparent'&&(d.shape!=='Text only'||!!d.text.trim())))
 export type DesignElement=z.infer<typeof element>
 export const design=lettering.extend({
   elements:z.array(element).max(12).optional()
-}).refine(d=>d.shape!=='Text only'||!!d.text.trim())
+}).refine(d=>d.shape==='Transparent'
+  ? !!d.elements?.some(layer=>!layer.hidden)
+  : d.shape!=='Text only'||!!d.text.trim())
 export type Design=z.infer<typeof design>
 
 export const item = z.object({
@@ -69,6 +72,8 @@ export const item = z.object({
   joined: z.array(z.tuple([z.int(), z.int(), z.int(), z.int()])).max(199).optional(),
   cut: z.object({
     visible: z.boolean(),
+    offset: z.number().min(0).max(10).optional(),
+    unified: z.boolean().optional(),
     color: z.string().regex(/^#[\da-f]{6}$/i)
   }).optional(),
   border: z.number().min(0).max(15),
@@ -87,10 +92,25 @@ export const item = z.object({
   })).max(500)
 });
 
+export const paperSchema = z.object({
+  width:z.number().min(50).max(500),
+  height:z.number().min(50).max(500),
+  margin:z.number().min(0).max(25)
+}).refine(p=>2*p.margin<Math.min(p.width,p.height))
+export type Paper = z.infer<typeof paperSchema>
+export const defaultPaper:Paper = {width:210,height:297,margin:5}
+export const paperFormats:Record<string,[number,number]> = {
+  A4:[210,297], A5:[148,210], A3:[297,420], Letter:[215.9,279.4]
+}
+export function paperName({width,height}:Paper) {
+  return Object.entries(paperFormats).find(([,s])=>
+    s[0]===Math.min(width,height)&&s[1]===Math.max(width,height))?.[0]??'Custom'
+}
+
 const page = z.object({
   guides: z.array(z.discriminatedUnion('axis',[
-    z.object({axis:z.literal('x'),at:z.number().min(0).max(210)}),
-    z.object({axis:z.literal('y'),at:z.number().min(0).max(297)})
+    z.object({axis:z.literal('x'),at:z.number().min(0).max(500)}),
+    z.object({axis:z.literal('y'),at:z.number().min(0).max(500)})
   ])).max(40).optional(),
   background: z.object({
     mode: z.enum(['transparent', 'solid']),
@@ -107,10 +127,16 @@ export const project = page.extend({
   id: z.uuid(),
   name: z.string().trim().min(1).max(80),
   sheet: z.boolean(),
+  paper:paperSchema.optional(),
   ppi: z.int().min(72).max(600),
   otherPages: z.array(page).optional(),
   pageIndex: z.int().nonnegative().optional()
 }).refine(d => (d.pageIndex ?? 0) <= (d.otherPages?.length ?? 0))
+  .refine(d=>{
+    const {width,height}=d.paper??defaultPaper;
+    return [d,...(d.otherPages??[])].every(page=>
+      page.guides?.every(g=>g.at<=(g.axis==='x'?width:height))??true);
+  }, {message:'Guide lies outside the paper'})
 
 export type SheetPage = z.infer<typeof page>
 export type Item = z.infer<typeof item>;
@@ -119,7 +145,11 @@ export type Project = z.infer<typeof project>;
 
 export function quality(i: Item) {
   const [l, t, r, b] = i.crop;
-  return Math.floor(25.4 * Math.min(i.asset.w * (1 - l - r) / i.w, i.asset.h * (1 - t - b) / i.h));
+  const source = Math.min(i.asset.w * (1 - l - r) / i.w, i.asset.h * (1 - t - b) / i.h);
+  const photos = (i.design?.elements??[]).flatMap(layer=>!layer.hidden && layer.photo
+    ? [Math.max(layer.photo.w,layer.photo.h)/(Math.max(i.w,i.h)*layer.size/100)]
+    : []);
+  return Math.floor(25.4 * Math.min(source,...photos));
 }
 
 export function createItem(a: Item['asset']): Item {

@@ -39,3 +39,15 @@ Optional item flags `flipX` and `flipY` reflect the cropped, masked artwork befo
 Saved project list entries include `revision`. POST `/api/trash-project?id=UUID&base=N` moves the saved project to Trash and archives the current revision. GET `/api/projects?trash=1` lists trashed entries with their current revision and removal time. POST `/api/restore-project?id=UUID&base=N` restores the same ID. Both POST bodies are empty JSON objects. Stale changes return HTTP 409. Writes to a trashed project also return 409 and can be saved under a new ID. Assets and draft recovery are independent of Trash.
 
 New scans use `bridge-multi` for the Split narrow connections mode. It can partition a contour into two to four substantial connected cores without shrinking the source pixels. The earlier `bridge` value still uses its original two-core limit so saved region boxes continue to resolve. Both modes use source-pixel coordinates.
+
+## Composition photos and cut geometry
+
+New design layers have optional stable UUIDs. A layer may reference a normalized upload through its `photo` asset record. The composition renderer checks the UUID before resolving the image, preserves the upload, and projects the image into the selected layer frame. Hidden layers are excluded. A Transparent base requires a visible layer. Reopening a saved design retains the source upload and its layer controls.
+
+Optional item cut settings `offset` (0–10 mm outside the printed silhouette) and `unified` (a single convex enclosure) apply to the editor cut guide and SVG paths. Printed borders and PNG/PDF pixels are independent. Sheet placement and print preflight include the configured exterior offset in clearance.
+
+## Paper and production exports
+
+Optional project-level `paper: {width,height,margin}` applies to every page. Dimensions are 50–500 mm and the margin is 0–25 mm, with a positive printable area. Missing paper means 210 × 297 mm with a 5 mm margin. Page guides remain in millimetres and must fit the paper. Existing project versions remain readable.
+
+The render endpoint supports `singlePdf` for a sticker sized to the editor's finished bounds and `sheetPdf` for the full ordered project, including blank pages. The latter includes the usual `otherPages` and `pageIndex` fields. PDFs embed raster artwork at the chosen target resolution on white and preserve physical page size. Sheet PDF preflight checks the margins, spacing and the 40 MP per page and 60 MP per export limits. `stickerSvg` and `sheetSvg` embed raster artwork under Artwork and add vector cut paths under CutContour. Existing `cutline` and `sheetCut` remain geometry-only.

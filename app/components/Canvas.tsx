@@ -20,7 +20,7 @@ export function Canvas() {
     busy,
     selectedItem,
     items,
-    doc,
+    doc, paper,
     browse, clipboard, pasteSticker,
     selectItem,
     rulers,showGuides,snapping,
@@ -41,20 +41,20 @@ export function Canvas() {
   }
   return <>
     <div className="board" style={{
-      width: Math.ceil((sheet ? 210 : rotatedWidth) * scale) + 60,
-      height: Math.ceil((sheet ? 297 : rotatedHeight) * scale) + 60
+      width: Math.ceil((sheet ? paper.width : rotatedWidth) * scale) + 60,
+      height: Math.ceil((sheet ? paper.height : rotatedHeight) * scale) + 60
     }}>
       <div style={{position:'relative'}}>
       {sheet && rulers && <Rulers/>}
       <div onPointerDown={e=>{
         if (sheet && e.target===e.currentTarget) {selectItem(''); show(undefined)}
       }} className={sheet ? 'paper' : 'transparent'} style={sheet ? {
-        width: 210 * scale,
-        height: 297 * scale,
+        width: paper.width * scale,
+        height: paper.height * scale,
         background: background?.mode === 'solid' ? background.color : 'repeating-conic-gradient(#fff 0 25%,#e4e5ef 0 50%) 0/24px 24px'
       } : {}}>
         {sheet && <div className="guide" style={{
-          inset: 5 * scale
+          inset: paper.margin * scale
         }} />}
         {sheet && showGuides && doc.guides?.map(({axis,at},n)=>
           <span key={n} aria-hidden="true" className={'print-guide axis-'+axis}
@@ -63,9 +63,9 @@ export function Canvas() {
         {sheet && offset?.lineY!==undefined && <span aria-hidden="true" className="snap-line axis-y" style={{top:offset.lineY*scale}}/>}
         {!items.length && <div className="blank-actions">
           <button className="primary" aria-label="Upload image" title="Upload image" onClick={browse}>
-            <Upload />{210*scale>=126 && 'Upload image'}</button>
+            <Upload />{paper.width*scale>=126 && 'Upload image'}</button>
           {clipboard && <button className="wide" aria-label="Paste copied stickers" title="Paste copied stickers" onClick={pasteSticker}>
-            <ClipboardPaste />{210*scale>=100 && 'Paste '+clipboard.length}</button>}
+            <ClipboardPaste />{paper.width*scale>=100 && 'Paste '+clipboard.length}</button>}
         </div>}
         {(sheet ? items.filter(i=>!i.hidden) : selectedItem ? [selectedItem] : []).map(a =>
           <Surface key={a.id} actions={(expanded, x, y) => {

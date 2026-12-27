@@ -56,6 +56,6 @@ export function SheetBackground() {
           }
         })} />)}
     </div>
-    <small>Background is included in the A4 PNG and stays out of cutline SVGs.</small>
+    <small>Background is included in the sheet PNG and stays out of cutline SVGs.</small>
   </section>;
 }

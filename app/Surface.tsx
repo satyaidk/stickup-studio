@@ -2,7 +2,7 @@ import { Handles } from './components/Handles'
 import { rotation, resize } from './geometry'
 import { useEffect, useState, useRef } from 'react';
 import { fits } from './packing';
-import type { Item, Project } from './model';
+import {defaultPaper,type Item,type Project} from './model';
 import {preview as fetchPreview} from './previews'
 import { shapes } from './apiClient';
 type Tool = 'Move' | 'Erase' | 'Restore' | 'Sample';
@@ -49,7 +49,7 @@ export default function Surface({
     cx: number;
     cy: number;
   } | null>(null);
-  const [preview, show] = useState('');
+  const [preview, show] = useState<{url:string,pad:number}>();
   const {
     x,
     y,
@@ -87,10 +87,16 @@ export default function Surface({
       url = '';
     const timer = setTimeout(async () => {
       try {
-        const blob = await fetchPreview(JSON.parse(latest.current));
+        const request = JSON.parse(latest.current) as Project;
+        const artwork = request.items[0];
+        const longest = Math.max(artwork.w,artwork.h) + 2*(artwork.border+(artwork.outline?.width??0));
+        const density = 850/longest;
+        const offset = artwork.cut?.visible ? artwork.cut.offset??0 : 0;
+        const pad = offset ? (Math.ceil(offset*density)+2)/density : 0;
+        const blob = await fetchPreview(request);
         if (!stale) {
           url = URL.createObjectURL(blob);
-          show(url);
+          show({url,pad});
         }
       } catch {
         if (!stale) fail('Preview unavailable. Check Python and image size.');
@@ -143,7 +149,7 @@ export default function Surface({
       };
     });
   }
-  return <div role="button" aria-disabled={i.locked} aria-pressed={marked} tabIndex={i.locked?-1:0} aria-label={'Select sticker ' + id.slice(0, 4)} className={'object ' + (selected ? 'selected ' : marked ? 'marked ' : '') + (draft && !group && doc.sheet && !fits(draft, doc.items, doc.gap ?? 3) ? 'blocked' : '')} style={{
+  return <div role="button" aria-disabled={i.locked} aria-pressed={marked} tabIndex={i.locked?-1:0} aria-label={'Select sticker ' + id.slice(0, 4)} className={'object ' + (selected ? 'selected ' : marked ? 'marked ' : '') + (draft && !group && doc.sheet && !fits(draft, doc.items, doc.gap ?? 3, doc.paper ?? defaultPaper) ? 'blocked' : '')} style={{
     pointerEvents:i.locked?'none':undefined,
     width,
     height,
@@ -245,7 +251,9 @@ export default function Surface({
             left: -100 * l / (1 - l - right) + '%',
             top: -100 * t / (1 - t - bottom) + '%'
           }} />
-        </div>) : <img draggable={false} alt="Sticker artwork" src={!edited ? base : preview || base} />}
+        </div>) : <img draggable={false} alt="Sticker artwork" src={!edited ? base : preview?.url || base}
+            style={edited && preview?.pad ? {position:'absolute',top:-preview.pad*scale,left:-preview.pad*scale,
+              width:width+2*preview.pad*scale,height:height+2*preview.pad*scale,maxWidth:'none'} : undefined} />}
       {brush && tool!=='Sample' && cursor && <svg aria-hidden="true" style={artStyle}
         width={i.w*scale} height={i.h*scale} viewBox={`0 0 ${sourceW} ${sourceH}`} preserveAspectRatio="none">
         {draft && <polyline points={draft.strokes.at(-1)?.points.map(([u,v])=>

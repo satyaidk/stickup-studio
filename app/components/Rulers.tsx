@@ -1,12 +1,12 @@
 import {useEditor} from '../editor'
 
 export function Rulers() {
-  const {scale,addGuide}=useEditor()
+  const {scale,addGuide,paper}=useEditor()
   const step=[1,2,5,10,20,50,100,200].find(n=>n*scale>=36)??200
   const tick=step>=5?step/5:step/2
   return <>{(['x','y'] as const).map(axis=>{
     const horizontal=axis==='x'
-    const length=horizontal?210:297
+    const length=horizontal?paper.width:paper.height
     return <svg key={axis} className={'mm-ruler ruler-'+axis}
       width={horizontal?length*scale:24} height={horizontal?24:length*scale}
       aria-hidden="true" onClick={event=>{

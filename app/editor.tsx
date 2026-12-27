@@ -1,4 +1,4 @@
-import {defaultPaper, paperSchema, type Paper} from './model';
+import {defaultPaper, paperSchema, type Paper, type PdfOptions} from './model';
 import { useDraft } from './useDraft';
 import { activate, pagesOf, revisePages, type PageAction } from './pages';
 import { prepareBatch } from './previews';
@@ -562,10 +562,10 @@ function useStudioController() {
       open('');
     });
   }
-  function downloadPdf(all:boolean) {
+  function downloadPdf(all:boolean,pdfOptions?:PdfOptions) {
     if(!all&&!selectedItem)return;
     run('Preparing print PDF', async()=>{
-      const response=await request('render',all ? {...doc,mode:'sheetPdf'} :
+      const response=await request('render',all ? {...doc,mode:'sheetPdf',pdfOptions} :
         {...doc,mode:'singlePdf',items:[selectedItem]});
       const a=document.createElement('a');
       a.href=URL.createObjectURL(await response.blob());

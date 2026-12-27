@@ -1,5 +1,5 @@
 import {DatabaseSync} from 'node:sqlite'
-import {spawnSync} from 'node:child_process'
+import {ImageWorkerUnavailable,processImage} from '../../imageWorker'
 import {mkdirSync,readFileSync,writeFileSync,unlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import sharp from 'sharp'
@@ -7,15 +7,15 @@ import {resolve} from 'node:path'
 import {z} from 'zod'
 import {fits} from '../../packing'
 import {pagesOf} from '../../pages'
-import {project,asset,design,defaultPaper} from '../../model'
+import {project,asset,design,defaultPaper,pdfOptionsSchema} from '../../model'
 
 const serverless=!!(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME ||
  process.env.LAMBDA_TASK_ROOT || process.cwd()==='/var/task')
 // One location for SQLite, original bytes, previews and the worker's cwd.
 const dir=resolve(process.env.STUDIO_DATA || (serverless ? resolve(tmpdir(),'stickup-studio') : 'data'))
 
-async function importImage(id:string,body:Buffer){
- if(!serverless)return JSON.parse(processImage('upload',id).toString())
+async function importImage(id:string,body:Buffer,signal:AbortSignal){
+ if(!serverless)return JSON.parse((await processImage('upload',id,dir,signal)).toString())
  const image=sharp(body,{limitInputPixels:16_000_000})
  const meta=await image.metadata()
  if(!['png','jpeg','webp'].includes(meta.format) || (meta.pages??1)>1 ||
@@ -60,11 +60,6 @@ function current(db:DatabaseSync,id:string){
 
 function error(error:string){return Response.json({error},{status:400})}
 function png(bytes:Buffer){return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'image/png'}})}
-function processImage(action:string,input:string){
- const child=spawnSync(process.env.STUDIO_PYTHON||'python',[resolve('services/image-service/worker.py'),action],{cwd:dir,input,timeout:45000,maxBuffer:100*1024*1024,windowsHide:true})
- if(child.status!==0)throw new Error('Processing failed')
- return child.stdout
-}
 export async function GET(req:Request){
  const url=new URL(req.url),action=url.pathname.split('/').filter(Boolean).at(-1),id=url.searchParams.get('id')
  try{
@@ -124,7 +119,13 @@ async function readBody(req:Request, limit:number) {
 
 export async function POST(req:Request){
  const url=new URL(req.url),action=url.pathname.split('/').filter(Boolean).at(-1)
- if(req.headers.get('origin')&&req.headers.get('origin')!==url.origin&&new URL(req.headers.get('origin')!).host!==req.headers.get('host'))return error('Invalid origin')
+ const origin=req.headers.get('origin')
+ if(origin&&origin!==url.origin){
+   try {
+     const source=new URL(origin)
+     if(!['http:','https:'].includes(source.protocol)||source.host!==req.headers.get('host'))return error('Invalid origin')
+   } catch {return error('Invalid origin')}
+ }
  const max=action==='assets'?10485760:2097152
  const sizeError=action==='assets'?'Image file is over 10 MB.':'Project request is over 2 MB.'
  if(Number(req.headers.get('content-length'))>max)return error(sizeError)
@@ -137,13 +138,14 @@ export async function POST(req:Request){
  const id=crypto.randomUUID(),path=resolve(dir,id+'.original')
  writeFileSync(path,body,{flag:'wx'})
  try{
-   return Response.json(asset.parse({id,bytes:body.length,...await importImage(id,body)}))
+   return Response.json(asset.parse({id,bytes:body.length,...await importImage(id,body,req.signal)}))
  }catch(cause){
    for(const file of [path,resolve(dir,id+'.png')]){
      try{unlinkSync(file)}catch(cleanup){
        if((cleanup as NodeJS.ErrnoException).code!=='ENOENT')console.error(cleanup)
      }
    }
+   if(cause instanceof ImageWorkerUnavailable)throw cause
    if(['EROFS','EACCES','ENOSPC'].includes((cause as NodeJS.ErrnoException)?.code??''))throw cause
    console.error('Image import failed',cause)
    return error('Use a valid PNG, JPEG or WebP up to 16 MP and 8000 px per side.')
@@ -153,7 +155,7 @@ export async function POST(req:Request){
  if(action==='design'){
    const spec=design.parse(raw)
    mkdirSync(dir,{recursive:true})
-   return png(processImage('design',JSON.stringify(spec)))
+   return png(await processImage('design',JSON.stringify(spec),dir,req.signal))
  }
  if(action==='drafts'||action==='discard'||action==='clear'){
    const id=z.uuid().parse(url.searchParams.get('id')),seq=sequence(url)
@@ -224,28 +226,34 @@ export async function POST(req:Request){
    doc.items=doc.items.filter(i=>!i.hidden)
    if(!doc.items.length)return error('Show a layer before exporting this page.')
  }
- if(mode==='sheetPdf'){
+ const pdfOptions=mode==='sheetPdf'?pdfOptionsSchema.parse(raw.pdfOptions??{}):undefined
+ if(pdfOptions){
    const pages=pagesOf(doc)
    const paper=doc.paper??defaultPaper
    const width=Math.round(paper.width*doc.ppi/25.4),height=Math.round(paper.height*doc.ppi/25.4)
    if(width*height>40_000_000 || width*height*pages.length>60_000_000){
      return error('PDF exceeds the print size limit. Lower the target PPI or export fewer pages.')
    }
+   const bleed=pdfOptions.bleed??0
+   const clearance={...paper,margin:Math.max(paper.margin,pdfOptions.registration?6:0)}
    for(const [index,page] of pages.entries()){
-     const visible=page.items.filter(item=>!item.hidden)
-     if(visible.some(item=>!fits(item,visible,page.gap??3,paper))){
-       return error('Check sticker clearance and margins on page '+(index+1)+'.')
+     const visible=page.items.filter(item=>!item.hidden).map(item=>bleed
+       ? {...item,cut:{visible:false,color:'#ff0088',...item.cut,offset:(item.cut?.offset??0)+bleed}}
+       : item)
+     if(visible.some(item=>!fits(item,visible,page.gap??3,clearance))){
+       return error('Check sticker clearance and margins on page '+(index+1)+'. Bleed and registration marks need extra space.')
      }
    }
  }
  if(mode==='previews'&&doc.items.length>8)return error('Preview batch too large')
- const result=processImage(mode,JSON.stringify(doc))
+ const result=await processImage(mode,JSON.stringify({...doc,pdfOptions}),dir,req.signal)
  if(mode==='singlePdf'||mode==='sheetPdf')return new Response(new Uint8Array(result),{headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="stickers.pdf"'}})
  if(mode==='detect'||mode==='previews')return Response.json(JSON.parse(result.toString()))
  if(mode==='cutline'||mode==='sheetCut'||mode==='stickerSvg'||mode==='sheetSvg')return new Response(result.toString(),{headers:{'Content-Type':'image/svg+xml','Content-Disposition':'attachment; filename="cutline.svg"'}})
  return png(result)
  }
  }catch(e){
+ if(e instanceof ImageWorkerUnavailable)return Response.json({error:e.message},{status:e.status})
  if(['projects','drafts','clear','discard','trash-project','restore-project'].includes(action??''))return error('Local write failed. Check project data and available storage.')
  if(action==='render')return error('Check project values, source files and output dimensions (40 MP maximum).')
  if(action==='design')return error(e instanceof Error?e.message:'Design could not be rendered. Check project values, source files and output dimensions (40 MP maximum).')

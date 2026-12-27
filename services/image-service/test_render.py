@@ -55,3 +55,17 @@ def test_cut_offset_and_unified_boundary_do_not_change_print_artwork():
     assert len(list(curves(contour, 10))) == 1
     assert contour.getbbox() == (pad, pad + 10, pad + 140, pad + 90)
     assert art.tobytes() == before
+
+
+def test_bleed_extends_color_beyond_trim_and_preserves_holes():
+    from render import bleed_art, cut_geometry
+    art = Image.new('RGBA', (40, 40))
+    draw = ImageDraw.Draw(art)
+    draw.rectangle((8, 8, 31, 31), fill='#ff0000')
+    draw.rectangle((16, 16, 23, 23), fill=(0, 0, 0, 0))
+    trim, trim_pad = cut_geometry(art, 4, {'offset': 1})
+    bleed, pad = bleed_art(art, trim, trim_pad, 4)
+    assert bleed.getpixel((pad, pad + 20)) == (255, 0, 0, 255)
+    assert bleed.getpixel((pad - 1, pad + 20))[3] == 0
+    assert bleed.getpixel((pad + 20, pad + 20))[3] == 0
+    assert art.getpixel((0, 20))[3] == 0

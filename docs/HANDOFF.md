@@ -184,3 +184,13 @@ Development branch codex/studio-development-audit extends e5023e3. Read DEVELOPM
 With the local virtual environment active, npm run check passed type checking, lint and 18 Node tests. npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 40 tests against disposable production storage. node tests/browser/editor.cjs passed ten interaction scenarios. node tests/browser/recovery.cjs passed the seven existing tests. The new photo and PDF case passed on rerun after the test was corrected to read the downloaded file. PDF dimensions were checked with pdfinfo and the route integration suite. Refer to DEVELOPMENT_GUIDE.md for browser setup and reproduction.
 
 Next work is independent bleed and PDF registration marks, proofing with real printers and cutter software, and private multi-user storage plus deployment verification. No runtime configuration changed. This increment uses the existing virtual environment and npm start setup and has no new dependencies.
+
+## 2026-12-26 Phase 5 finishing and Phase 6 deployment checks
+
+Branch codex/studio-development-audit extends 3fd210f. See PRINT_SPEC.md and API_CONTRACTS.md for PDF options, page clearance and the CutContour spot separation. ReportLab 4.5.1 is pinned in the existing worker requirements. No frontend dependency, environment setting, or storage schema was added. The bounded worker implementation is in app/imageWorker.ts.
+
+From the root with the virtual environment active, npm run check passed TypeScript, lint and 18 Node tests, and npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 41 tests against disposable production storage. The Chromium editor and recovery suites passed ten and eight scenarios. pdfinfo and raster proofing verified two Letter pages, corner marks and bleed. The Node suite verified queue overload, cancellation and recovery.
+
+The Docker build initially lacked trust for Cloud HTTPS package downloads. A session-only BuildKit CA mount preserved TLS verification and the build passed without changing the repository Dockerfile. A network-isolated container running as UID 1000 rendered text, imported artwork, saved a project and exported a decorated PDF. A replacement container read the project and normalized artwork from the same disposable volume. Railway and physical equipment were outside this verification run.
+
+Next priorities are account ownership and authorization for public projects, calibrated print and cutter proofing, and cutter-specific registration modes. This increment remains on the local development branch.

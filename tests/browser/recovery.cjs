@@ -441,6 +441,9 @@ test('photo layers, landscape paper and a multipage print PDF', {timeout:90000},
   await p.locator('[title="Previous page"]').click()
   await p.getByRole('button',{name:'Export',exact:true}).click()
   await p.getByText('Letter sheet · Page 1 of 2 · 279.4 × 215.9 mm',{exact:true}).waitFor()
+  await p.getByText('PDF print options',{exact:true}).click()
+  await p.getByLabel('Include vector cutlines').check()
+  await p.getByLabel('Include corner registration marks').check()
   const pending=p.waitForResponse(response=>response.url().endsWith('/api/render')
     && response.request().postDataJSON()?.mode==='sheetPdf')
   const downloaded=p.waitForEvent('download')
@@ -450,7 +453,9 @@ test('photo layers, landscape paper and a multipage print PDF', {timeout:90000},
   assert.match(pdf.headers()['content-type'],/application\/pdf/)
   const chunks=[]
   for await(const chunk of await (await downloaded).createReadStream())chunks.push(chunk)
-  const boxes=[...Buffer.concat(chunks).toString('latin1').matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/g)]
+  const text=Buffer.concat(chunks).toString('latin1')
+  assert.match(text,/\/Separation\s+\/CutContour/)
+  const boxes=[...text.matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/g)]
   assert.equal(boxes.length,2)
   for(const [,width,height] of boxes){
     assert.ok(Math.abs(Number(width)-792)<.0001)

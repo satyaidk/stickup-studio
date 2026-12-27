@@ -29,3 +29,7 @@ Open `http://127.0.0.1:3000`. For a disposable library, start the server with `S
 For a multipage print check, select Letter landscape under Print settings, add a second page, then select Download all pages as PDF. Verify that each page is 792 × 612 points and print at actual size. For an SVG check, export a two-part sticker using its convex cutline and offset. The combined SVG should contain an Artwork group and a single closed path under CutContour.
 
 For persistent hosting, follow the [deployment instructions](DEPLOYMENT.md) and [Railway guide](RAILWAY.md). Restrict access to trusted users while project storage is shared.
+
+Reinstall the worker requirements after updating to a build with PDF finishing. The worker uses pinned ReportLab for PDF vector paths, spot colors and corner marks. The BSD-licensed package supports the container's Python 3.11 and adds no browser code.
+
+For a print finishing check, enable cutlines and corner marks in PDF print options and choose 1 mm bleed on a well-spaced sheet. Inspect the PDF at actual size, check the CutContour spot separation, and confirm the bleed and marks do not overlap other stickers. Check that export rejects a sheet with insufficient clearance.

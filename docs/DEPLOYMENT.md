@@ -10,3 +10,5 @@ On a managed container host, use the root Dockerfile, one replica and a persiste
 A Next.js-only serverless deployment does not run this Dockerfile. Its Sharp upload path alone cannot provide Python tools. A separate Python function would need shared asset storage and a different invocation mechanism.
 
 Project Trash uses an additive SQLite table in the existing data directory. Keep database and artwork backups together. A rollback to a build that predates Trash can show trashed projects in the saved list again. Restrict access to trusted users because all users of a deployment can alter the shared library.
+
+Rebuild the image when upgrading to PDF finishing. The existing Docker build installs ReportLab through the worker requirements file. Image work runs asynchronously with two active workers and eight waiting jobs per Next.js process. Keep upstream timeouts above the app's 45-second work deadline.

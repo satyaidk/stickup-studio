@@ -110,3 +110,7 @@ In Design, choose a Transparent base and add an image, text or shapes. An image 
 In Outline, set the cut offset in millimetres. Use One path around all artwork for a convex enclosure around separate elements. This may enclose empty space between distant elements. The printed border stays independent of the cut path.
 
 Under Print settings on a sheet, choose A4, A5, A3, Letter or custom paper and set orientation and margin. Applying paper settings keeps physical sticker sizes and rearranges movable stickers if necessary. A change that cannot fit every page is rejected. Remove guides outside the new dimensions before applying a smaller size. Export offers artwork-only PDF, artwork with cutlines in SVG, and separate cutline SVGs.
+
+### Finish a sheet PDF
+
+In Export, open PDF print options before downloading all pages. Choose a bleed width to extend edge color, turn on generic corner registration marks, or include a vector CutContour spot separation. The options apply to this export. Keep enough space between stickers for bleed and use actual-size printing to preserve dimensions.

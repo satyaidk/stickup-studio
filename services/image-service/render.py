@@ -3,7 +3,7 @@ import base64
 from io import BytesIO
 import math
 from enhance import enhance
-from curves import border_distance, preview_paths
+from curves import border_distance, curves, preview_paths
 import json
 from regions import regions, isolate, svg, vector_group, document
 from PIL import ImageColor
@@ -165,7 +165,36 @@ def paper_mm(doc):
     return paper.get('width', 210), paper.get('height', 297)
 
 
-def sheet_art(page, dimensions, scale, scans):
+def bleed_art(art, cut, cut_pad, radius):
+    """Extend nearby edge colors past the cut without repainting interior holes."""
+    bleed_pad = math.ceil(radius)
+    pad = cut_pad + bleed_pad
+    width, height = art.width + 2*pad, art.height + 2*pad
+    if width * height > 16_000_000:
+        raise ValueError('Sticker bleed exceeds 16 MP')
+
+    geometry = np.asarray(ImageOps.expand(cut.getchannel('A'), bleed_pad)) >= 128
+    padded = ImageOps.expand(art, pad)
+    pixels = np.array(padded)
+    opaque = (pixels[:, :, 3] >= 128).astype(np.uint8)
+    if not opaque.any() or not geometry.any():
+        return padded, pad
+
+    exterior, _ = cv2.findContours(opaque, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    interior = cv2.drawContours(opaque.copy(), exterior, -1, 1, cv2.FILLED)
+    distance = cv2.distanceTransform((~geometry).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    rows, columns = np.nonzero((distance <= radius) & (interior == 0))
+    if len(rows):
+        _, nearest = cv2.distanceTransformWithLabels(1 - opaque, cv2.DIST_L2, 5,
+                                                     labelType=cv2.DIST_LABEL_PIXEL)
+        colors = np.empty((int(nearest.max()) + 1, 3), np.uint8)
+        colors[nearest[opaque != 0]] = pixels[opaque != 0, :3]
+        pixels[rows, columns, :3] = colors[nearest[rows, columns]]
+        pixels[rows, columns, 3] = 255
+    return Image.fromarray(pixels), pad
+
+
+def sheet_art(page, dimensions, scale, scans, *, bleed=0, cutlines=None):
     size = tuple(round(mm * scale) for mm in dimensions)
     if math.prod(size) > 40_000_000:
         raise ValueError('Sheet exceeds 40 MP')
@@ -176,12 +205,26 @@ def sheet_art(page, dimensions, scale, scans):
         if item.get('hidden'):
             continue
         art = sticker(item, scale, scans)
-        result.alpha_composite(art, (round(item['x']*scale-art.width/2),
-                                     round(item['y']*scale-art.height/2)))
+        left = round(item['x'] * scale - art.width/2)
+        top = round(item['y'] * scale - art.height/2)
+        if bleed or cutlines is not None:
+            geometry, padding = cut_geometry(art, scale, item.get('cut', {}))
+            if cutlines is not None:
+                paths = list(curves(geometry, scale, item['smooth']))
+                if not paths:
+                    raise ValueError('No visible cut contour')
+                cutlines.extend((path, left - padding, top - padding) for path in paths)
+            if bleed:
+                art, pad = bleed_art(art, geometry, padding, bleed * scale)
+                left -= pad
+                top -= pad
+        result.alpha_composite(art, (left, top))
     return result
 
 
 def print_pdf(doc, output, scale, scans, one_sticker):
+    from pdf_output import pdf_canvas, add_page
+
     if one_sticker:
         first = doc['items'][0]
         art = sticker(first, scale, scans)
@@ -190,7 +233,8 @@ def print_pdf(doc, output, scale, scans, one_sticker):
         angle = math.radians(first['angle'])
         c, s = abs(math.cos(angle)), abs(math.sin(angle))
         dimensions = width*c + height*s, height*c + width*s
-        artwork = [art]
+        pdf = pdf_canvas(output, dimensions)
+        add_page(pdf, art, dimensions, [], False)
     else:
         dimensions = paper_mm(doc)
         pages = list(doc.get('otherPages', []))
@@ -198,18 +242,14 @@ def print_pdf(doc, output, scale, scans, one_sticker):
         pixels = math.prod(round(mm * scale) for mm in dimensions)
         if pixels * len(pages) > 60_000_000:
             raise ValueError('PDF exceeds 60 MP')
-        artwork = (sheet_art(page, dimensions, scale, scans) for page in pages)
-    images = []
-    for art in artwork:
-        white = Image.new('RGB', art.size, 'white')
-        white.paste(art, mask=art.getchannel('A'))
-        images.append(white)
-    first, *rest = images
-    # Correct for integer pixel rounding while keeping the exact physical page size.
-    dpi = tuple(px * 25.4 / mm for px, mm in zip(first.size, dimensions))
-    pdf = BytesIO()
-    first.save(pdf, 'PDF', dpi=dpi, save_all=True, append_images=rest, quality=95)
-    output.write(pdf.getbuffer())
+        options = doc.get('pdfOptions', {})
+        pdf = pdf_canvas(output, dimensions)
+        for page in pages:
+            cutlines = [] if options.get('cutlines') else None
+            art = sheet_art(page, dimensions, scale, scans, bleed=options.get('bleed', 0),
+                            cutlines=cutlines)
+            add_page(pdf, art, dimensions, cutlines, options.get('registration', False))
+    pdf.save()
 
 
 def render(doc, mode, output=None, scans=None):

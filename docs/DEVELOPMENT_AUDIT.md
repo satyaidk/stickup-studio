@@ -72,6 +72,12 @@ IMPLEMENTED refers to the specified subset supported by source and automated che
 - Single-sticker and multipage raster PDFs use physical dimensions. Artwork SVG includes a separate CutContour group. PDF vector cutlines, registration marks, bleed, and cutter and printer proofing remain open.
 - Shared storage still requires authenticated access and project ownership before public multi-user release.
 
+## Print finishing and worker hardening
+
+- Sheet PDFs support optional edge bleed, generic corner marks, and a vector CutContour spot separation. Preflight validates clearance without changing page geometry.
+- Python jobs run asynchronously with bounded concurrency, queue limits and a deadline. Storage requests do not wait behind image jobs.
+- Cutter-specific registration, physical print proofs, and private project ownership remain open.
+
 ## Verification gaps and order of work
 
 1. **Phase 0**. Rebuild from pinned dependencies, record the Node and Python baselines and fix focused regressions before expanding functionality.

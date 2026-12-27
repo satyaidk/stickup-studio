@@ -11,7 +11,7 @@ test('local route integration with SQLite and Python',async()=>{
  const root=process.cwd(),temp=mkdtempSync(resolve('test-'))
  try{
  mkdirSync(temp+'/api/action',{recursive:true})
- for(const [from,to] of [['model','model'],['packing','packing'],['pages','pages'],['api/[action]/route','api/action/route']]){
+ for(const [from,to] of [['model','model'],['packing','packing'],['pages','pages'],['imageWorker','imageWorker'],['api/[action]/route','api/action/route']]){
  const js=ts.transpileModule(readFileSync('app/'+from+'.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,rewriteRelativeImportExtensions:true,target:ts.ScriptTarget.ES2022}}).outputText
  writeFileSync(temp+'/'+to+'.js',js)
  }
@@ -163,6 +163,37 @@ test('local route integration with SQLite and Python',async()=>{
  assert.ok(point)
  for(const size of point.slice(1))assert.ok(Math.abs(Number(size)*25.4/72-50)<.0001)
  await assert.rejects(api('render',{...landscape,mode:'sheetPdf',items:[{...i,x:1}]}),/clearance and margins/)
+
+ const decorated=await api('render',{...landscape,mode:'sheetPdf',pdfOptions:{cutlines:true,registration:true,bleed:1}})
+ assert.match(decorated.toString('latin1'),/\/Separation\s+\/CutContour/)
+ assert.doesNotMatch(pdf.toString('latin1'),/\/Separation\s+\/CutContour/)
+ const closeToEdge={...i,x:30}
+ await assert.rejects(api('render',{...doc,mode:'sheetPdf',items:[closeToEdge],pdfOptions:{registration:true}}),/extra space/)
+ await assert.rejects(api('render',{...doc,mode:'sheetPdf',items:[closeToEdge],pdfOptions:{bleed:1}}),/extra space/)
+ const malformed=await POST(new Request('http://localhost/api/projects',{
+   method:'POST',headers:{Origin:'null'},body:'{}'
+ }))
+ assert.equal(malformed.status,400)
+
+ // Only a fixed number of expensive requests may wait. Cancellation frees their slots.
+ const controllers=Array.from({length:14},()=>new AbortController())
+ const concurrent=controllers.map(controller=>POST(new Request('http://localhost/api/render',{
+   method:'POST',body:JSON.stringify({...doc,mode:'sheetPdf'}),signal:controller.signal
+ })))
+ try {
+   const saturated=await Promise.any(concurrent.map(async job=>{
+     const result=await job
+     assert.equal(result.status,503)
+     assert.match((await result.json()).error,/busy/)
+     return result
+   }))
+   assert.equal(saturated.status,503)
+   assert.deepEqual(await api('projects?id='+doc.id),book)
+ } finally {
+   controllers.forEach(controller=>controller.abort())
+   await Promise.allSettled(concurrent)
+ }
+ assert.equal((await api('render',{...doc,mode:'preview'})).readUInt32BE(16),850)
  }finally{process.chdir(root);rmSync(temp,{recursive:true,force:true})}
 })
 

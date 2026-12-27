@@ -92,6 +92,13 @@ export const item = z.object({
   })).max(500)
 });
 
+export const pdfOptionsSchema = z.object({
+  cutlines:z.boolean().optional(),
+  registration:z.boolean().optional(),
+  bleed:z.number().min(0).max(3).optional()
+})
+export type PdfOptions = z.infer<typeof pdfOptionsSchema>
+
 export const paperSchema = z.object({
   width:z.number().min(50).max(500),
   height:z.number().min(50).max(500),

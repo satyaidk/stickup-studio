@@ -1,3 +1,5 @@
+import {useState} from 'react';
+import {Field} from './Field';
 import {paperName} from '../model';
 import { useEditor } from '../editor';
 
@@ -13,6 +15,9 @@ export function ExportPanel() {
     sheet,
     conflict
   } = useEditor();
+  const [cutlines,setCutlines]=useState(false);
+  const [registration,setRegistration]=useState(false);
+  const [bleed,setBleed]=useState(0);
   return <>
     {sheet && <div className="export-group">
       <strong>{paperName(paper)} sheet · Page {(doc.pageIndex ?? 0)+1} of {(doc.otherPages?.length ?? 0)+1} · {paper.width} × {paper.height} mm</strong>
@@ -22,8 +27,15 @@ export function ExportPanel() {
       <button className="primary" disabled={conflict} onClick={() => download(true)}>Download this page as PNG</button>
       <button className="wide" disabled={conflict} onClick={() => trace(true)}>Sheet cutlines SVG · visible stickers</button>
       <button className="wide" disabled={conflict} onClick={()=>trace(true,true)}>Sheet artwork and cutlines SVG</button>
-      <button className="wide" onClick={()=>downloadPdf(true)}>Download all pages as PDF</button>
-      <small>Print the PDF at actual size. Cutter paths are available in the SVG export.</small>
+      <details>
+        <summary>PDF print options</summary>
+        <label><input type="checkbox" checked={cutlines} onChange={e=>setCutlines(e.target.checked)}/> Include vector cutlines</label>
+        <label><input type="checkbox" checked={registration} onChange={e=>setRegistration(e.target.checked)}/> Include corner registration marks</label>
+        <Field label="Sticker bleed (mm)" value={bleed} min={0} max={3} on={setBleed}/>
+        <small>Bleed extends edge colors past the cut. Corner marks reserve 6 mm along the sheet edges.</small>
+      </details>
+      <button className="wide" onClick={()=>downloadPdf(true,{cutlines,registration,bleed})}>Download all pages as PDF</button>
+      <small>Print the PDF at actual size. Use SVG for cutters that require a separate cut file.</small>
     </div>}
     {selectedIds.length===1 && <div className="export-group">
     <strong>Selected sticker · {rotatedWidth.toFixed(1)} × {rotatedHeight.toFixed(1)} mm</strong>

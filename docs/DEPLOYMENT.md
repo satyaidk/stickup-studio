@@ -12,3 +12,5 @@ A Next.js-only serverless deployment does not run this Dockerfile. Its Sharp upl
 Project Trash uses an additive SQLite table in the existing data directory. Keep database and artwork backups together. A rollback to a build that predates Trash can show trashed projects in the saved list again. Restrict access to trusted users because all users of a deployment can alter the shared library.
 
 Rebuild the image when upgrading to PDF finishing. The existing Docker build installs ReportLab through the worker requirements file. Image work runs asynchronously with two active workers and eight waiting jobs per Next.js process. Keep upstream timeouts above the app's 45-second work deadline.
+
+For a public deployment, enable [private workspaces](PRIVATE_WORKSPACES.md) with `STUDIO_REQUIRE_AUTH=1` and `STUDIO_ACCOUNTS`. Keep the existing persistent volume and migrate legacy data explicitly before exposing it to an account.

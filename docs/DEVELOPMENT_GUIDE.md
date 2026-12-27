@@ -33,3 +33,5 @@ For persistent hosting, follow the [deployment instructions](DEPLOYMENT.md) and 
 Reinstall the worker requirements after updating to a build with PDF finishing. The worker uses pinned ReportLab for PDF vector paths, spot colors and corner marks. The BSD-licensed package supports the container's Python 3.11 and adds no browser code.
 
 For a print finishing check, enable cutlines and corner marks in PDF print options and choose 1 mm bleed on a well-spaced sheet. Inspect the PDF at actual size, check the CutContour spot separation, and confirm the bleed and marks do not overlap other stickers. Check that export rejects a sheet with insufficient clearance.
+
+For an isolated sign-in check, follow [Private workspaces](PRIVATE_WORKSPACES.md) using a disposable data directory. Start one server with two provisioned accounts, save an image project in one browser profile, then open Studio in a separate profile with the other account. The second profile should see its own library and should be unable to open the first account's project or artwork by ID.

@@ -166,3 +166,11 @@ Verified the production build, TypeScript, lint, 18 Node tests, 41 Python tests 
 The worker now depends on ReportLab 4.5.1. Existing project files remain compatible. Physical print and cutter proofs, cutter-specific registration, and private project access remain outstanding.
 
 A local Docker smoke test also passed on Python 3.11 as UID 1000. It exercised design rendering, upload, a decorated PDF, project save and retrieval of the project and PNG asset after container replacement against the same disposable volume. The Cloud CA was mounted for build-time TLS verification. No Railway environment was changed.
+
+## 2026-12-27 Private workspace access
+
+Private mode uses browser HTTP Basic authentication with administrator-generated passwords. Each account has a separate project database, drafts, archives, Trash, source artwork, normalized images and worker directory. Unauthorized requests are rejected before file access. Required-auth deployments fail closed when account configuration is missing or invalid. The local mode and existing data format remain compatible.
+
+Verified a production build, TypeScript and lint, 19 Node tests, 41 Python tests with the live API check, and 19 Chromium scenarios. In an isolated Docker container, two test accounts retained separate project and artwork access after container replacement. The private app and API returned no-store responses. No public deployment was configured or migrated.
+
+See [Private workspaces](PRIVATE_WORKSPACES.md) for setup, password rotation and assigning a legacy shared library to its owner. Public staging verification and physical printer and cutter checks remain open.

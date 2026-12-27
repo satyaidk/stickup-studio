@@ -4,6 +4,7 @@ import {mkdirSync,readFileSync,writeFileSync,unlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import sharp from 'sharp'
 import {resolve} from 'node:path'
+import {workspaceAccess,workspaceDirectory} from '../../workspaceAccess'
 import {z} from 'zod'
 import {fits} from '../../packing'
 import {pagesOf} from '../../pages'
@@ -12,9 +13,9 @@ import {project,asset,design,defaultPaper,pdfOptionsSchema} from '../../model'
 const serverless=!!(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME ||
  process.env.LAMBDA_TASK_ROOT || process.cwd()==='/var/task')
 // One location for SQLite, original bytes, previews and the worker's cwd.
-const dir=resolve(process.env.STUDIO_DATA || (serverless ? resolve(tmpdir(),'stickup-studio') : 'data'))
+const storageRoot=resolve(process.env.STUDIO_DATA || (serverless ? resolve(tmpdir(),'stickup-studio') : 'data'))
 
-async function importImage(id:string,body:Buffer,signal:AbortSignal){
+async function importImage(dir:string,id:string,body:Buffer,signal:AbortSignal){
  if(!serverless)return JSON.parse((await processImage('upload',id,dir,signal)).toString())
  const image=sharp(body,{limitInputPixels:16_000_000})
  const meta=await image.metadata()
@@ -29,7 +30,7 @@ async function importImage(id:string,body:Buffer,signal:AbortSignal){
  await sharp(data,{raw:{width,height,channels}}).png().toFile(resolve(dir,id+'.png'))
  return {w:width,h:height,alpha}
 }
-function database(){
+function database(dir:string){
  mkdirSync(dir,{recursive:true})
  const db=new DatabaseSync(resolve(dir,'studio.db'))
  db.exec('CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,name TEXT,doc TEXT)')
@@ -60,13 +61,13 @@ function current(db:DatabaseSync,id:string){
 
 function error(error:string){return Response.json({error},{status:400})}
 function png(bytes:Buffer){return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'image/png'}})}
-export async function GET(req:Request){
+async function readWorkspace(req:Request,dir:string){
  const url=new URL(req.url),action=url.pathname.split('/').filter(Boolean).at(-1),id=url.searchParams.get('id')
  try{
  if(id)z.uuid().parse(id)
  if(action==='assets'&&id)return png(readFileSync(resolve(dir,id+'.png')))
  if(!['projects','drafts','versions'].includes(action??''))return error('Unknown route')
- const db=database()
+ const db=database(dir)
  try{
    if(action==='drafts'){
      if(!id)return Response.json(db.prepare(`SELECT id,seq,updated,json_extract(doc,'$.name') AS name,
@@ -117,7 +118,8 @@ async function readBody(req:Request, limit:number) {
  }finally{reader.releaseLock()}
 }
 
-export async function POST(req:Request){
+async function writeWorkspace(req:Request,dir:string){
+ if(req.headers.get('sec-fetch-site')==='cross-site')return error('Invalid origin')
  const url=new URL(req.url),action=url.pathname.split('/').filter(Boolean).at(-1)
  const origin=req.headers.get('origin')
  if(origin&&origin!==url.origin){
@@ -138,7 +140,7 @@ export async function POST(req:Request){
  const id=crypto.randomUUID(),path=resolve(dir,id+'.original')
  writeFileSync(path,body,{flag:'wx'})
  try{
-   return Response.json(asset.parse({id,bytes:body.length,...await importImage(id,body,req.signal)}))
+   return Response.json(asset.parse({id,bytes:body.length,...await importImage(dir,id,body,req.signal)}))
  }catch(cause){
    for(const file of [path,resolve(dir,id+'.png')]){
      try{unlinkSync(file)}catch(cleanup){
@@ -160,7 +162,7 @@ export async function POST(req:Request){
  if(action==='drafts'||action==='discard'||action==='clear'){
    const id=z.uuid().parse(url.searchParams.get('id')),seq=sequence(url)
    const json=action==='drafts'?JSON.stringify(project.parse(raw)):null
-   const db=database()
+   const db=database(dir)
    try{
      if(action==='discard'){
        const result=db.prepare('UPDATE drafts SET doc=NULL WHERE id=? AND seq=? AND doc IS NOT NULL').run(id,seq)
@@ -173,7 +175,7 @@ export async function POST(req:Request){
  }
  if(action==='trash-project'||action==='restore-project'){
    const id=z.uuid().parse(url.searchParams.get('id'))
-   const db=database()
+   const db=database(dir)
    try{
      db.exec('BEGIN IMMEDIATE')
      const previous=current(db,id)
@@ -197,7 +199,7 @@ export async function POST(req:Request){
  }
  const doc=project.parse(raw)
  if(action==='projects'){
-   const db=database()
+   const db=database(dir)
    try{
      db.exec('BEGIN IMMEDIATE')
      if(db.prepare('SELECT id FROM project_trash WHERE id=?').get(doc.id)){
@@ -265,3 +267,19 @@ export async function POST(req:Request){
  return error('Unknown action')
 }
 
+
+async function accessWorkspace(req:Request, handler:(req:Request,dir:string)=>Promise<Response>) {
+ const access=workspaceAccess(req)
+ if('response' in access)return access.response
+ const response=await handler(req,workspaceDirectory(storageRoot,access.account))
+ if(access.account!==null)response.headers.set('Cache-Control','private, no-store')
+ return response
+}
+
+export function GET(req:Request) {
+ return accessWorkspace(req,readWorkspace)
+}
+
+export function POST(req:Request) {
+ return accessWorkspace(req,writeWorkspace)
+}

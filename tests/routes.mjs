@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {createHash,randomBytes} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {readFileSync,mkdirSync,writeFileSync,rmSync,mkdtempSync} from 'node:fs'
 import {resolve} from 'node:path'
@@ -7,11 +8,11 @@ import {pathToFileURL} from 'node:url'
 import ts from 'typescript'
 import {createItem} from '../app/model.ts'
 
-test('local route integration with SQLite and Python',async()=>{
+test('local route integration with SQLite and Python',async t=>{
  const root=process.cwd(),temp=mkdtempSync(resolve('test-'))
  try{
  mkdirSync(temp+'/api/action',{recursive:true})
- for(const [from,to] of [['model','model'],['packing','packing'],['pages','pages'],['imageWorker','imageWorker'],['api/[action]/route','api/action/route']]){
+ for(const [from,to] of [['model','model'],['packing','packing'],['pages','pages'],['imageWorker','imageWorker'],['workspaceAccess','workspaceAccess'],['api/[action]/route','api/action/route']]){
  const js=ts.transpileModule(readFileSync('app/'+from+'.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,rewriteRelativeImportExtensions:true,target:ts.ScriptTarget.ES2022}}).outputText
  writeFileSync(temp+'/'+to+'.js',js)
  }
@@ -194,6 +195,65 @@ test('local route integration with SQLite and Python',async()=>{
    await Promise.allSettled(concurrent)
  }
  assert.equal((await api('render',{...doc,mode:'preview'})).readUInt32BE(16),850)
+
+ await t.test('private workspaces isolate storage and worker assets',async()=>{
+   const previous=process.env.STUDIO_ACCOUNTS
+   const previousRequired=process.env.STUDIO_REQUIRE_AUTH
+   const alice=randomBytes(32).toString('base64url'), bob=randomBytes(32).toString('base64url')
+   const digest=token=>createHash('sha256').update(token).digest('hex')
+   function endpoint(path,account,token,body){
+     const headers=account ? {Authorization:'Basic '+Buffer.from(account+':'+token).toString('base64')} : {}
+     return (body?POST:GET)(new Request('http://localhost/api/'+path,{
+       method:body?'POST':'GET',headers,body:body&&Buffer.isBuffer(body)?body:body?JSON.stringify(body):undefined
+     }))
+   }
+   try{
+     delete process.env.STUDIO_ACCOUNTS
+     process.env.STUDIO_REQUIRE_AUTH='1'
+     assert.equal((await endpoint('projects')).status,503)
+     process.env.STUDIO_ACCOUNTS='{}'
+     assert.equal((await endpoint('projects')).status,503)
+     process.env.STUDIO_ACCOUNTS=JSON.stringify({alice:digest(alice),bob:digest(bob)})
+     const denied=await endpoint('projects')
+     assert.equal(denied.status,401)
+     assert.match(denied.headers.get('www-authenticate'),/^Basic/)
+     assert.equal((await endpoint('projects','bob',alice)).status,401)
+     assert.equal((await endpoint('projects',null,null,doc)).status,401)
+     assert.deepEqual(await (await endpoint('projects','alice',alice)).json(),[])
+     assert.equal((await endpoint('assets?id='+a.id,'alice',alice)).status,400)
+
+     const upload=await endpoint('assets','alice',alice,png)
+     assert.equal(upload.status,200)
+     const asset=await upload.json()
+     const aliceDoc={...doc,name:'Alice project',items:[{...i,asset}]}
+     assert.equal((await endpoint('projects','alice',alice,aliceDoc)).status,200)
+     const bobDoc={...doc,name:'Bob project',items:[]}
+     assert.equal((await endpoint('projects','bob',bob,bobDoc)).status,200)
+     const aliceProject=await endpoint('projects?id='+doc.id,'alice',alice)
+     assert.equal(aliceProject.headers.get('cache-control'),'private, no-store')
+     assert.deepEqual(await aliceProject.json(),aliceDoc)
+     assert.deepEqual(await (await endpoint('projects?id='+doc.id,'bob',bob)).json(),bobDoc)
+     const original=await endpoint('assets?id='+asset.id,'alice',alice)
+     assert.equal(original.status,200)
+     assert.equal(original.headers.get('cache-control'),'private, no-store')
+     assert.equal((await endpoint('assets?id='+asset.id,'bob',bob)).status,400)
+     assert.equal((await endpoint('render','alice',alice,{...aliceDoc,mode:'single'})).status,200)
+     assert.equal((await endpoint('render','bob',bob,{...aliceDoc,mode:'single'})).status,400)
+
+     assert.equal((await endpoint('drafts?id='+key+'&seq=1','alice',alice,aliceDoc)).status,200)
+     assert.equal((await endpoint('drafts?id='+key,'bob',bob)).status,400)
+     assert.equal((await endpoint('trash-project?id='+doc.id+'&base=0','bob',bob,{})).status,200)
+     assert.equal((await endpoint('projects?id='+doc.id,'bob',bob)).status,400)
+     assert.equal((await endpoint('projects?id='+doc.id,'alice',alice)).status,200)
+     assert.deepEqual(await (await endpoint('versions?id='+doc.id,'alice',alice)).json(),[])
+     assert.equal((await (await endpoint('versions?id='+doc.id,'bob',bob)).json()).length,1)
+   } finally {
+     if(previous===undefined) delete process.env.STUDIO_ACCOUNTS
+     else process.env.STUDIO_ACCOUNTS=previous
+     if(previousRequired===undefined) delete process.env.STUDIO_REQUIRE_AUTH
+     else process.env.STUDIO_REQUIRE_AUTH=previousRequired
+   }
+ })
  }finally{process.chdir(root);rmSync(temp,{recursive:true,force:true})}
 })
 

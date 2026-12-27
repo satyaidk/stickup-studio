@@ -54,7 +54,7 @@ export function Dialogs() {
     choose(extract ? 'Outline' : 'Select');
     open('');
   }} /> : modal && <div className="shade">
-    <div role="dialog" aria-label={modal}>
+    <div role="dialog" aria-label={modal} className={modal==='Export artwork'?'export-dialog':undefined}>
       <div className="row">
         <h2>{modal}</h2>
         <button title="Close" onClick={() => open('')}>

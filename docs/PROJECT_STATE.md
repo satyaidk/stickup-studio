@@ -182,3 +182,9 @@ The stage-bound release increment adds private workspace isolation, a readiness 
 The production build, TypeScript, lint, 19 Node tests, 41 Python tests with the live API check, and 19 browser scenarios passed. Digital proof checks confirmed an A4 PDF page, a 591 × 591 PNG, a correctly sized SVG with one closed cutter path, and a PDF CutContour spot separation. A private Docker service passed readiness, owner export and isolation across container replacement.
 
 Railway staging configuration, calibrated physical proofing, and device-specific registration remain open. No production or staging settings were changed.
+
+## 2026-12-27 Responsive editor refresh
+
+The editor now has a focused welcome screen, grouped desktop tools, clearer Save and Export actions, and a compact phone dock with an expandable tool list. Sticker properties surface dimensions and common edits first. The export dialog groups print, image and cutting options. Existing rendering, file formats, storage and physical dimensions are unchanged.
+
+The release-check script passed the production build, TypeScript, lint, 19 Node tests, 41 Python tests with the live API check, and 20 Chromium scenarios. One additional touch scenario verified crop, properties, export and viewport fit at 320 × 568, 390 × 844 and 844 × 390. Desktop and mobile screens were also reviewed visually. This is responsive web work tested with Chromium emulation. Safari and physical devices remain untested.

@@ -23,3 +23,13 @@ Headless Chrome with Playwright against the local dev server. Sample artwork and
 - 1024 x 768, 1366 x 768, 1440 x 900, 1920 x 1080, 2560 x 1080
 
 This is layout and interaction coverage. Real touch gestures, virtual keyboards, screen readers, Safari, Firefox, exported file contents and physical print fidelity still need dedicated checks. On compact screens the status strip may scroll horizontally and the inspector can temporarily hide zoom controls. Close properties to restore them.
+
+## 2026-12-27 Desktop and mobile refresh
+
+The updated Studio keeps its existing sticker editing workflows and gives the canvas and the next action more room. The welcome view expands across the workspace and makes upload, text and shapes, A4 sheets, and saved projects easy to find. The app header groups project controls. Desktop editing tools are grouped into Create, Edit and Layout. Print settings and sticker-only properties stay out of the welcome screen.
+
+On phones, the bottom dock keeps Upload, Edit, Background, and Border close to the canvas. When a sheet has no selected sticker, Arrange takes the Background slot. More opens the remaining tools. The properties drawer keeps the active sticker and zoom controls in view while the user adjusts dimensions, background or outline. The dock stays reachable in portrait and the editing rail moves beside the canvas in short landscape windows.
+
+Sticker properties put dimensions and common edits first, with rotation, mirroring and less frequent tools in disclosures. Export puts the main PNG or PDF action first, followed by cutting files and other options. Form controls and dialogs retain their existing physical dimensions, formats and keyboard actions.
+
+Verified in Chromium using desktop and mobile screenshots and automated touch emulation at 320 × 568, 390 × 844, and 844 × 390. The touch scenario covers upload, opening the extended tool dock, crop, background properties, export and changing orientation. Device Safari and native assistive technology were outside this run.

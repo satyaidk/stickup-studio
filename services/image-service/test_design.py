@@ -62,3 +62,23 @@ def test_composed_text_stays_at_requested_position_and_inside_base():
     assert changed is not None
     assert 0 <= changed[0] < changed[2] <= round(image.width * .2)
     assert 0 <= changed[1] < changed[3] <= round(image.height * .2)
+
+
+def test_photo_layer_keeps_aspect_and_can_be_hidden(tmp_path, monkeypatch):
+    from PIL import Image
+    from uuid import uuid4
+    monkeypatch.chdir(tmp_path)
+    asset_id = str(uuid4())
+    image = Image.new('RGBA', (400, 200), '#12a97d')
+    image.save(asset_id + '.png')
+    base = dict(SPEC, shape='Transparent', text='')
+    layer = dict(SPEC, photo={'id': asset_id}, x=50, y=50, size=50, rotation=0, opacity=100)
+    output = artwork(dict(base, elements=[layer]))
+    x0, y0, x1, y1 = output.getbbox()
+    assert x1 - x0 == 2 * (y1 - y0)
+    rotated = artwork(dict(base, elements=[dict(layer, rotation=90)]))
+    x0, y0, x1, y1 = rotated.getbbox()
+    assert y1 - y0 == 2 * (x1 - x0)
+    label = dict(SPEC, elements=[dict(layer, hidden=True)])
+    assert artwork(label).tobytes() == artwork(SPEC).tobytes()
+    assert Image.open(asset_id + '.png').tobytes() == image.tobytes()

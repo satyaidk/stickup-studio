@@ -2,7 +2,7 @@
 
 Baseline: `prod` at `076020f`, audited 2026-12-26. The checkout contains no README. Read AGENTS.md and CLAUDE.md for repository rules, and use the API, editor, print, deployment and Railway guides alongside the source. Historical handoff entries capture earlier builds and deployments.
 
-## Architecture
+## Architecture at the baseline
 
 | Area | Current implementation |
 | --- | --- |
@@ -64,14 +64,28 @@ IMPLEMENTED refers to the specified subset supported by source and automated che
 
 - The scan mode for narrow connections can split up to four substantial regions. Older projects retain the previous scan mode and source coordinates. Dense overlaps and difficult scans still need manual correction and a broader fixture set.
 
+## Phase 3–5 implementation increment
+
+- Photo layers use normalized source assets and retain editable placement with text and shapes. A transparent composition frame supports the combined artwork.
+- Cut jobs can use an independent exterior offset and a single convex path. Printed artwork stays unchanged.
+- A4, A5, A3, Letter and custom sheets support project-wide dimensions, orientation and margin. Older projects retain their A4 defaults.
+- Single-sticker and multipage raster PDFs use physical dimensions. Artwork SVG includes a separate CutContour group. PDF vector cutlines, registration marks, bleed, and cutter and printer proofing remain open.
+- Shared storage still requires authenticated access and project ownership before public multi-user release.
+
+## Print finishing and worker hardening
+
+- Sheet PDFs support optional edge bleed, generic corner marks, and a vector CutContour spot separation. Preflight validates clearance without changing page geometry.
+- Python jobs run asynchronously with bounded concurrency, queue limits and a deadline. Storage requests do not wait behind image jobs.
+- Cutter-specific registration, physical print proofs, and private project ownership remain open.
+
 ## Verification gaps and order of work
 
 1. **Phase 0**. Rebuild from pinned dependencies, record the Node and Python baselines and fix focused regressions before expanding functionality.
 2. **Phase 1**. Exercise upload, transforms and save/reopen through the editor. Harden request intake, verify stale saves and recovery, then add remaining editor operations while preserving old documents.
 3. **Phase 2**. Compare extraction and removal against representative labeled scans and photographs. Add preview cancellation and verify users can correct missed, joined and split regions.
 4. **Phase 3**. Add stable mixed media objects and unclipped composition. Define how disconnected objects become one manufacturable silhouette. Verify independent border and cutline settings through export.
-5. **Phase 4**. Add page formats, margins and orientation through a backward-compatible page schema. Add packing and preflight tests for rotated items, bleed, spacing and overflow.
-6. **Phase 5**. Add artwork SVG and multipage PDF, then validate SVG millimetres, PDF points, PNG density and known-size artwork against the editor. Include cutter and physical print proofs.
+5. **Phase 4**. Validate configurable paper against rotation and overflow in larger projects. Add independent bleed and safe area settings.
+6. **Phase 5**. Verify print geometry against physical output and cutter imports. Add registration marks and an option for vector cutlines in PDF.
 7. **Phase 6**. Adopt a reproducible browser runner in CI, verify all six user journeys, measure large projects and enforce private project access before any public release. Verify Docker and Railway persistence with a backed-up volume.
 
-Existing Node tests cover models, sizing, page history, packing, route integration and serverless import. Python covers masks, segmentation, rendering, enhancement and design. Browser scripts cover recovery, selection, mobile design, extraction and preview/export parity, but are outside npm run check. PDF acceptance and mixed-media silhouette acceptance are blocked by missing functionality.
+Existing Node tests cover models, sizing, page history, packing, route integration and serverless import. Python covers masks, segmentation, rendering, enhancement and design. Browser scripts cover recovery, selection, mobile design, extraction and preview/export parity, but are outside npm run check. Automated checks cover photo composition, convex cut geometry, SVG dimensions and PDF page boxes. Cutter compatibility and physical print acceptance still require equipment tests.

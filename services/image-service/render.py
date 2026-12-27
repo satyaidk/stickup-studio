@@ -3,7 +3,7 @@ import base64
 from io import BytesIO
 import math
 from enhance import enhance
-from curves import border_distance, preview_paths
+from curves import border_distance, curves, preview_paths
 import json
 from regions import regions, isolate, svg, vector_group, document
 from PIL import ImageColor
@@ -128,12 +128,139 @@ def sticker(item, scale, scans=None):
     return orient(art, item).rotate(-item['angle'], Image.Resampling.BICUBIC, expand=True)
 
 
+def cut_geometry(art, scale, cut):
+    """Return the cut mask and its padding around the printed artwork."""
+    radius = cut.get('offset', 0) * scale
+    if not radius and not cut.get('unified'):
+        return art, 0
+    pad = math.ceil(radius) + 2 if radius else 0
+    if (art.width + 2*pad) * (art.height + 2*pad) > 40_000_000:
+        raise ValueError('Cut outline too large')
+    alpha = np.asarray(ImageOps.expand(art.getchannel('A'), pad))
+    mask = (alpha >= 128).astype(np.uint8)
+    if cut.get('unified'):
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if contours:
+            hull = cv2.convexHull(np.concatenate(contours))
+            cv2.fillConvexPoly(mask, hull, 1)
+    if radius and mask.any():
+        distance = cv2.distanceTransform(1 - mask, cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+        mask = (distance <= radius).astype(np.uint8)
+    geometry = Image.new('RGBA', (mask.shape[1], mask.shape[0]))
+    geometry.putalpha(Image.fromarray(mask * 255))
+    return geometry, pad
+
+
+def svg_artwork(image, x=0, y=0, width=None, height=None):
+    buffer = BytesIO()
+    image.save(buffer, 'PNG')
+    encoded = base64.b64encode(buffer.getvalue()).decode('ascii')
+    width, height = width or image.width, height or image.height
+    return (f'<g id="Artwork"><image x="{x}" y="{y}" width="{width}" height="{height}" '
+            f'preserveAspectRatio="none" href="data:image/png;base64,{encoded}"/></g>')
+
+
+def paper_mm(doc):
+    paper = doc.get('paper', {})
+    return paper.get('width', 210), paper.get('height', 297)
+
+
+def bleed_art(art, cut, cut_pad, radius):
+    """Extend nearby edge colors past the cut without repainting interior holes."""
+    bleed_pad = math.ceil(radius)
+    pad = cut_pad + bleed_pad
+    width, height = art.width + 2*pad, art.height + 2*pad
+    if width * height > 16_000_000:
+        raise ValueError('Sticker bleed exceeds 16 MP')
+
+    geometry = np.asarray(ImageOps.expand(cut.getchannel('A'), bleed_pad)) >= 128
+    padded = ImageOps.expand(art, pad)
+    pixels = np.array(padded)
+    opaque = (pixels[:, :, 3] >= 128).astype(np.uint8)
+    if not opaque.any() or not geometry.any():
+        return padded, pad
+
+    exterior, _ = cv2.findContours(opaque, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    interior = cv2.drawContours(opaque.copy(), exterior, -1, 1, cv2.FILLED)
+    distance = cv2.distanceTransform((~geometry).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    rows, columns = np.nonzero((distance <= radius) & (interior == 0))
+    if len(rows):
+        _, nearest = cv2.distanceTransformWithLabels(1 - opaque, cv2.DIST_L2, 5,
+                                                     labelType=cv2.DIST_LABEL_PIXEL)
+        colors = np.empty((int(nearest.max()) + 1, 3), np.uint8)
+        colors[nearest[opaque != 0]] = pixels[opaque != 0, :3]
+        pixels[rows, columns, :3] = colors[nearest[rows, columns]]
+        pixels[rows, columns, 3] = 255
+    return Image.fromarray(pixels), pad
+
+
+def sheet_art(page, dimensions, scale, scans, *, bleed=0, cutlines=None):
+    size = tuple(round(mm * scale) for mm in dimensions)
+    if math.prod(size) > 40_000_000:
+        raise ValueError('Sheet exceeds 40 MP')
+    background = page.get('background', {'mode': 'transparent', 'color': '#ffffff'})
+    fill = background['color'] if background['mode'] == 'solid' else (0, 0, 0, 0)
+    result = Image.new('RGBA', size, fill)
+    for item in page['items']:
+        if item.get('hidden'):
+            continue
+        art = sticker(item, scale, scans)
+        left = round(item['x'] * scale - art.width/2)
+        top = round(item['y'] * scale - art.height/2)
+        if bleed or cutlines is not None:
+            geometry, padding = cut_geometry(art, scale, item.get('cut', {}))
+            if cutlines is not None:
+                paths = list(curves(geometry, scale, item['smooth']))
+                if not paths:
+                    raise ValueError('No visible cut contour')
+                cutlines.extend((path, left - padding, top - padding) for path in paths)
+            if bleed:
+                art, pad = bleed_art(art, geometry, padding, bleed * scale)
+                left -= pad
+                top -= pad
+        result.alpha_composite(art, (left, top))
+    return result
+
+
+def print_pdf(doc, output, scale, scans, one_sticker):
+    from pdf_output import pdf_canvas, add_page
+
+    if one_sticker:
+        first = doc['items'][0]
+        art = sticker(first, scale, scans)
+        edge = 2 * (first['border'] + first.get('outline', {}).get('width', 0))
+        width, height = first['w'] + edge, first['h'] + edge
+        angle = math.radians(first['angle'])
+        c, s = abs(math.cos(angle)), abs(math.sin(angle))
+        dimensions = width*c + height*s, height*c + width*s
+        pdf = pdf_canvas(output, dimensions)
+        add_page(pdf, art, dimensions, [], False)
+    else:
+        dimensions = paper_mm(doc)
+        pages = list(doc.get('otherPages', []))
+        pages.insert(doc.get('pageIndex', 0), doc)
+        pixels = math.prod(round(mm * scale) for mm in dimensions)
+        if pixels * len(pages) > 60_000_000:
+            raise ValueError('PDF exceeds 60 MP')
+        options = doc.get('pdfOptions', {})
+        pdf = pdf_canvas(output, dimensions)
+        for page in pages:
+            cutlines = [] if options.get('cutlines') else None
+            art = sheet_art(page, dimensions, scale, scans, bleed=options.get('bleed', 0),
+                            cutlines=cutlines)
+            add_page(pdf, art, dimensions, cutlines, options.get('registration', False))
+    pdf.save()
+
+
 def render(doc, mode, output=None, scans=None):
     if scans is None:
         scans = {}
     output = output or sys.stdout.buffer
     ppi = doc['ppi']
     scale = ppi / 25.4
+    if mode in ('sheetPdf', 'singlePdf'):
+        print_pdf(doc, output, scale, scans, mode == 'singlePdf')
+        return
     first = doc['items'][0]
     if mode == 'previews':
         results = []
@@ -168,23 +295,20 @@ def render(doc, mode, output=None, scans=None):
                      for parts in mapping.values()]
             print(json.dumps({'boxes': list(mapping), 'paths': paths}))
         return
-    if mode == 'sheetCut':
+    if mode in ('sheetCut', 'sheetSvg'):
         groups = []
         for item in doc['items']:
-            art = sticker(item, scale, scans)
+            art, _ = cut_geometry(sticker(item, scale, scans), scale, item.get('cut', {}))
             groups.append(vector_group(art, scale, item.get('cut', {}).get('color', '#ff0088'),
                                        round(item['x']*scale-art.width/2),
                                        round(item['y']*scale-art.height/2), item['smooth']))
-        print(document(210*scale, 297*scale, scale, groups))
+        dimensions = paper_mm(doc)
+        width, height = (mm*scale for mm in dimensions)
+        artwork = svg_artwork(sheet_art(doc, dimensions, scale, scans), width=width, height=height) if mode == 'sheetSvg' else ''
+        print(document(width, height, scale, groups, artwork))
         return
     if mode == 'sheet':
-        background=doc.get('background',{'mode':'transparent','color':'#ffffff'})
-        fill=background['color'] if background['mode']=='solid' else (0,0,0,0)
-        result = Image.new('RGBA', (round(210*scale), round(297*scale)), fill)
-        for item in doc['items']:
-            art = sticker(item, scale, scans)
-            result.alpha_composite(art, (round(item['x']*scale-art.width/2),
-                                         round(item['y']*scale-art.height/2)))
+        result = sheet_art(doc, paper_mm(doc), scale, scans)
     else:
         if mode == 'preview':
             scale = 850 / (max(first['w'], first['h'])+2*(first['border']+first.get('outline', {}).get('width', 0)))
@@ -196,12 +320,19 @@ def render(doc, mode, output=None, scans=None):
                                Image.Resampling.LANCZOS)
     cut = first.get('cut', {})
     color = cut.get('color', '#ff0088')
+    if mode == 'stickerSvg':
+        geometry, pad = cut_geometry(result, scale, cut)
+        group = vector_group(geometry, scale, color, smooth=first['smooth'])
+        print(document(*geometry.size, scale, [group], svg_artwork(result, pad, pad)))
+        return
     if mode == 'cutline':
-        print(svg(result, scale, color, first['smooth']))
+        geometry, _ = cut_geometry(result, scale, cut)
+        print(svg(geometry, scale, color, first['smooth']))
         return
     if mode == 'preview' and cut.get('visible'):
-        pixels = np.array(result)
-        paths = preview_paths(result, scale, first['smooth'])
+        geometry, pad = cut_geometry(result, scale, cut)
+        pixels = np.array(ImageOps.expand(result, pad))
+        paths = preview_paths(geometry, scale, first['smooth'])
         cv2.polylines(pixels, paths, True, ImageColor.getrgb(color)+(255,), 4, cv2.LINE_AA, shift=4)
         result = Image.fromarray(pixels)
     result.save(output, 'PNG', dpi=(ppi, ppi))

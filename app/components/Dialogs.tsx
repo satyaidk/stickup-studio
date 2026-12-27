@@ -23,7 +23,7 @@ export function Dialogs() {
     items,
     split,
     sheet,
-    gap,
+    gap, paper,
     setError,
     edit,
     selectItem,
@@ -40,7 +40,7 @@ export function Dialogs() {
   }} /> : (modal === 'Crop' || modal === 'Extract') && selectedItem ? <Selection item={selectedItem} doc={doc} split={split} extract={modal === 'Extract'} close={() => open('')} apply={v => {
     const extract = modal === 'Extract';
     if (sheet) {
-      const placed = place(v, items, gap);
+      const placed = place(v, items, gap, true, paper);
       if (!placed) return setError('No room. Select a smaller size.');
       edit(placed);
     } else if (extract) change({

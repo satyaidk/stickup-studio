@@ -148,3 +148,21 @@ The development branch now supports horizontal and vertical sticker flips, recov
 Checks passed in the production build against disposable local data. npm run check passed TypeScript, lint and 18 Node tests. npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 38 tests. Installed Chromium passed ten editor interaction scenarios and seven recovery scenarios, including mirrored artwork and Trash, and multi-sticker detection through A4 export.
 
 No dependencies or environment settings were added. The changes are local. The audit retains the remaining work for richer composition, page formats, print-ready PDF and private project access.
+
+## 2026-12-26 Composition, paper and production export
+
+Photos can now be imported as editable design layers alongside text and shapes. The cutline supports an independent physical offset and an optional convex outline around multiple parts. Sheet paper supports A4, A5, A3, Letter and custom sizes, orientation and margins. Single-sticker and multipage PDF export preserve physical dimensions, and artwork SVG places raster artwork and vector cut paths in separate groups.
+
+Verified the production build, TypeScript, lint, 18 Node tests and 40 Python tests including the live API test. Chromium passed ten existing editor scenarios, seven recovery scenarios and the new photo-layer and multipage PDF download scenario. pdfinfo independently reported two 792 × 612 point Letter landscape pages. The Node tests verified the 50 mm single-sticker PDF page box and Letter PNG and SVG dimensions.
+
+The increment adds no runtime dependencies or environment variables. It remains on the development branch. Bleed, registration marks, vector PDF cutlines, wider cutter and print proofs, and private project access remain open.
+
+## 2026-12-26 PDF finishing and image worker limits
+
+Sheet PDF can apply separate 0–3 mm edge bleed, vector CutContour spot paths, and optional generic corner marks. Preflight accounts for page margins and sticker clearance. Print geometry and the saved project remain unchanged. Python image processing runs asynchronously with a bounded queue and a 45-second deadline that includes queue time.
+
+Verified the production build, TypeScript, lint, 18 Node tests, 41 Python tests with the live API check, and 18 Chromium scenarios. PDF verification included a two-page Letter proof, preserved dimensions, corner marks on both pages and edge bleed only where there was artwork. The Node suite checked the cutline separation and the worker queue's overload and cancellation behavior.
+
+The worker now depends on ReportLab 4.5.1. Existing project files remain compatible. Physical print and cutter proofs, cutter-specific registration, and private project access remain outstanding.
+
+A local Docker smoke test also passed on Python 3.11 as UID 1000. It exercised design rendering, upload, a decorated PDF, project save and retrieval of the project and PNG asset after container replacement against the same disposable volume. The Cloud CA was mounted for build-time TLS verification. No Railway environment was changed.

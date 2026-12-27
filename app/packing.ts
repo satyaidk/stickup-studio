@@ -1,5 +1,4 @@
-import type { Item, SheetPage } from './model';
-const margin = 5;
+import {defaultPaper,type Item,type Paper,type SheetPage} from './model.ts';
 const epsilon = .00001;
 
 export function bounds(a: Item) {
@@ -11,19 +10,20 @@ export function bounds(a: Item) {
   return {
     x: a.x,
     y: a.y,
-    w: w * c + h * s,
-    h: h * c + w * s
+    w: w * c + h * s + 2 * (a.cut?.offset ?? 0),
+    h: h * c + w * s + 2 * (a.cut?.offset ?? 0)
   };
 }
 
-export function fits(a: Item, others: Item[], gap: number) {
+export function fits(a: Item, others: Item[], gap: number, paper=defaultPaper) {
+  const {width,height,margin}=paper;
   const {
     x,
     y,
     w,
     h
   } = bounds(a);
-  if (x - w / 2 < margin - epsilon || x + w / 2 > 210 - margin + epsilon || y - h / 2 < margin - epsilon || y + h / 2 > 297 - margin + epsilon) return false;
+  if (x - w / 2 < margin - epsilon || x + w / 2 > width - margin + epsilon || y - h / 2 < margin - epsilon || y + h / 2 > height - margin + epsilon) return false;
   return others.every(o => {
     if (o.id === a.id) return true;
     const b = bounds(o);
@@ -33,15 +33,16 @@ export function fits(a: Item, others: Item[], gap: number) {
 
 // Every free rectangle has an edge at a page margin or another item's edge.
 
-export function place(a: Item, items: Item[], gap: number, nearest = true) {
+export function place(a: Item, items: Item[], gap: number, nearest = true, paper=defaultPaper) {
+  const {width,height,margin}=paper;
   const others = items.filter(b => a.id !== b.id);
-  if (nearest && fits(a, others, gap)) return a;
+  if (nearest && fits(a, others, gap, paper)) return a;
   const {
     w,
     h
   } = bounds(a);
-  const xs = [margin + w / 2, 210 - margin - w / 2],
-    ys = [margin + h / 2, 297 - margin - h / 2];
+  const xs = [margin + w / 2, width - margin - w / 2],
+    ys = [margin + h / 2, height - margin - h / 2];
   if (nearest) {
     xs.push(a.x);
     ys.push(a.y);
@@ -61,7 +62,7 @@ export function place(a: Item, items: Item[], gap: number, nearest = true) {
       ...a,
       x,
       y
-    }, others, gap)) {
+    }, others, gap, paper)) {
       score = cost;
       best = {
         ...a,
@@ -73,13 +74,13 @@ export function place(a: Item, items: Item[], gap: number, nearest = true) {
   return best;
 }
 
-export function arrange(items: Item[], gap: number) {
+export function arrange(items: Item[], gap: number, paper=defaultPaper) {
   const fixed = (a:Item)=>a.locked || a.hidden || a.groupId;
   const sorted = items.filter(a=>!fixed(a)).sort((a, b) => bounds(b).h - bounds(a).h);
   const packed = items.filter(fixed);
-  if (!packed.every(a=>fits(a,packed,gap))) return;
+  if (!packed.every(a=>fits(a,packed,gap,paper))) return;
   for (const a of sorted) {
-    const next = place(a, packed, gap, false);
+    const next = place(a, packed, gap, false, paper);
     if (!next) return;
     packed.push(next);
   }
@@ -87,13 +88,13 @@ export function arrange(items: Item[], gap: number) {
 }
 
 // Preserve the print scale when a batch needs more than one sheet.
-export function paginate(items:Item[], gap:number, fixed:Item[] = []) {
+export function paginate(items:Item[], gap:number, fixed:Item[] = [], paper=defaultPaper) {
   const pages:Item[][] = [[...fixed]]
   for (const item of items) {
     let current = pages[pages.length-1]
-    let positioned = current.length < 50 ? place(item,current,gap,false) : undefined
+    let positioned = current.length < 50 ? place(item,current,gap,false,paper) : undefined
     if (!positioned) {
-      positioned = place(item,[],gap,false)
+      positioned = place(item,[],gap,false,paper)
       if (!positioned) return
       current = []
       pages.push(current)
@@ -105,17 +106,17 @@ export function paginate(items:Item[], gap:number, fixed:Item[] = []) {
 
 // A multi-selection moves as a rigid set. Reject collisions instead of
 // silently moving individual stickers away from their neighbors.
-export function translateSelection(items: Item[], ids: string[], dx:number, dy:number, gap:number) {
+export function translateSelection(items: Item[], ids: string[], dx:number, dy:number, gap:number, paper=defaultPaper) {
   const selected = new Set(ids)
   if (items.some(i=>selected.has(i.id) && (i.locked||i.hidden))) return
   const moved = items.map(item=>selected.has(item.id)
     ? {...item,x:item.x+dx,y:item.y+dy} : item)
-  return moved.every(item=>!selected.has(item.id) || fits(item,moved,gap)) ? moved : undefined
+  return moved.every(item=>!selected.has(item.id) || fits(item,moved,gap,paper)) ? moved : undefined
 }
 
-export function placeCopies(items:Item[], copies:Item[], gap:number) {
+export function placeCopies(items:Item[], copies:Item[], gap:number, paper=defaultPaper) {
   if (items.length + copies.length > 50) return
-  if (!items.length && copies.every(item=>fits(item,copies,gap))) return copies
+  if (!items.length && copies.every(item=>fits(item,copies,gap,paper))) return copies
   if (copies.length>1) {
     // Try one translation for the entire copied arrangement before packing
     // individual copies into the remaining spaces.
@@ -125,15 +126,15 @@ export function placeCopies(items:Item[], copies:Item[], gap:number) {
     const top=Math.min(...boxes.map(b=>b.y-b.h/2))
     const bottom=Math.max(...boxes.map(b=>b.y+b.h/2))
     const envelope={...copies[0],x:(left+right)/2,y:(top+bottom)/2,
-      w:right-left,h:bottom-top,angle:0,border:0,outline:undefined}
-    const slot=place(envelope,items,gap)
+      w:right-left,h:bottom-top,angle:0,border:0,outline:undefined,cut:undefined}
+    const slot=place(envelope,items,gap,true,paper)
     if (slot) return [...items,...copies.map(item=>({...item,
       x:item.x+(slot.x-envelope.x),y:item.y+(slot.y-envelope.y)}))]
   }
   if (copies.some(i=>i.groupId)) return
   const result = [...items]
   for (const item of copies) {
-    const next = place({...item,x:item.x+6,y:item.y+6},result,gap)
+    const next = place({...item,x:item.x+6,y:item.y+6},result,gap,true,paper)
     if (!next) return
     result.push(next)
   }
@@ -152,15 +153,17 @@ export function selectionBounds(items:Item[]) {
 }
 
 export type Motion={dx:number,dy:number,lineX?:number,lineY?:number}
-export function snapMove(page:SheetPage,ids:string[],dx:number,dy:number,scale:number):Motion {
+export function snapMove(page:SheetPage & {paper?:Paper},ids:string[],dx:number,dy:number,scale:number):Motion {
   const moving=page.items.filter(i=>ids.includes(i.id))
   if(!moving.length)return {dx,dy}
   const box=selectionBounds(moving)
   const fixed=page.items.filter(i=>!i.hidden&&!ids.includes(i.id)).map(bounds)
   const gap=page.gap??3
+  const paper=page.paper??defaultPaper
+  const {width,height,margin}=paper
   function nearest(axis:'x'|'y',delta:number) {
     const size=axis==='x'?'w':'h'
-    const limit=axis==='x'?210:297
+    const limit=axis==='x'?width:height
     const center=box[axis]+delta, half=box[size]/2
     let best:{adjust:number,line:number}|undefined
     function match(anchor:number,line:number) {
@@ -182,13 +185,14 @@ export function snapMove(page:SheetPage,ids:string[],dx:number,dy:number,scale:n
   for(const [a,b] of [[x,y],[x,undefined],[undefined,y]]) {
     if(!a&&!b)continue
     const mx=dx+(a?.adjust??0),my=dy+(b?.adjust??0)
-    if(translateSelection(page.items,ids,mx,my,gap))return {dx:mx,dy:my,lineX:a?.line,lineY:b?.line}
+    if(translateSelection(page.items,ids,mx,my,gap,paper))return {dx:mx,dy:my,lineX:a?.line,lineY:b?.line}
   }
   return {dx,dy}
 }
 
 // Keep grouped artwork rigid. A single unit aligns to the printable page.
-export function alignLayers(items:Item[], ids:string[], axis:'x'|'y', mode:Alignment, gap:number) {
+export function alignLayers(items:Item[], ids:string[], axis:'x'|'y', mode:Alignment, gap:number, paper=defaultPaper) {
+  const {width,height,margin}=paper;
   const groups = new Map<string,Item[]>()
   const size = axis==='x'?'w':'h'
   for (const item of items) {
@@ -205,7 +209,7 @@ export function alignLayers(items:Item[], ids:string[], axis:'x'|'y', mode:Align
   }).sort((a,b)=>a.start-b.start)
   if (!units.length || (mode==='space' && units.length<3)) return
   const low=units.length===1?margin:units[0].start
-  const high=units.length===1?(axis==='x'?210:297)-margin:Math.max(...units.map(u=>u.end))
+  const high=units.length===1?(axis==='x'?width:height)-margin:Math.max(...units.map(u=>u.end))
   const spacing=(high-low-units.reduce((sum,u)=>sum+u.length,0))/Math.max(1,units.length-1)
   if (mode==='space' && spacing<gap-epsilon) return
   const shifts=new Map<string,number>()
@@ -217,5 +221,5 @@ export function alignLayers(items:Item[], ids:string[], axis:'x'|'y', mode:Align
     cursor+=unit.length+spacing
   }
   const next=items.map(i=>shifts.has(i.id)?{...i,[axis]:i[axis]+shifts.get(i.id)!}:i)
-  return next.every(i=>fits(i,next,gap))?next:undefined
+  return next.every(i=>fits(i,next,gap,paper))?next:undefined
 }

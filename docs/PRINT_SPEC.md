@@ -37,3 +37,15 @@ Provide practical instructions, not a claim that the browser can control every p
 5. Print a test page on plain paper and measure sticker dimensions before using expensive sticker paper.
 6. Allow ink to dry and follow the paper manufacturer's handling instructions.
 
+
+## Current production exports
+
+Print single-sticker PDFs and multipage sheet PDFs at actual size. The PDF page boxes are specified in points at 72 points per inch. Raster artwork is rendered at the chosen PPI and embedded at its intended physical scale. Transparency is composited onto white in PDF. PNG retains transparency and density metadata.
+
+The SVG with artwork contains an embedded PNG in Artwork and separately editable paths in CutContour. Use the cutline-only SVG when sending geometry to a cutter. The optional convex enclosure can enclose otherwise transparent gaps. Sheet PDF finishing options are documented below.
+
+### Sheet PDF finishing
+
+Open PDF print options to add independent bleed, vector cutlines, and generic corner registration marks. Bleed extends the nearest edge color up to 3 mm beyond the selected trim path while keeping interior holes. The PDF checks enough space on each sheet before exporting and retains the chosen page size and sticker placements.
+
+Cut paths are vector strokes in a spot separation named CutContour. Some software renders that separation as magenta. Check separations before printing and use the cutline-only SVG if the cutter requires it. Generic corner marks provide a visual alignment reference. Cutter-specific registration patterns and physical printer and cutter proofing are still required.

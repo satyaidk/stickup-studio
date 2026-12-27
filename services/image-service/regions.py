@@ -190,10 +190,10 @@ def vector_group(art, scale, color, x=0, y=0, smooth=True):
             + ''.join(paths) + '</g>')
 
 
-def document(w, h, scale, groups):
+def document(w, h, scale, groups, artwork=""):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w/scale:.4f}mm" '
             f'height="{h/scale:.4f}mm" viewBox="0 0 {w} {h}">'
-            '<g id="CutContour">' + ''.join(groups) + '</g></svg>')
+            + artwork + '<g id="CutContour">' + ''.join(groups) + '</g></svg>')
 
 
 def svg(art, scale, color, smooth=True):

@@ -1,6 +1,7 @@
 """Render editable sticker specifications into transparent source artwork."""
 import math
 from PIL import Image, ImageDraw, ImageFont
+from uuid import UUID
 
 
 def face(spec, size):
@@ -43,7 +44,7 @@ def raster(spec):
             points.append((1024+1023*math.sin(a)**3, 822-68*y))
         draw.polygon(points, fill=color)
 
-    return add_text(image, spec)
+    return image if shape == 'Transparent' else add_text(image, spec)
 
 
 def add_text(image, spec):
@@ -91,16 +92,29 @@ def artwork(spec):
     for element in spec.get('elements', []):
         if element.get('hidden'):
             continue
-        art=raster({**element,'_element':True})
-        if element['rotation']:
-            art=art.rotate(-element['rotation'],Image.Resampling.BICUBIC)
         size=round(min(canvas.size)*element['size']/100)
-        art=art.resize((size,size),Image.Resampling.LANCZOS)
+        if element.get('photo'):
+            # Read the normalized asset independently of the editable composition.
+            with Image.open(str(UUID(element['photo']['id'])) + '.png') as source:
+                art = source.convert('RGBA')
+            factor = size / max(art.size)
+            art = art.resize(tuple(max(1, round(dim*factor)) for dim in art.size), Image.Resampling.LANCZOS)
+            if element['rotation']:
+                art = art.rotate(-element['rotation'], Image.Resampling.BICUBIC, expand=True)
+            art.thumbnail((size, size), Image.Resampling.LANCZOS)
+        else:
+            art=raster({**element,'_element':True})
+            if element['rotation']:
+                expand = spec['shape'] == 'Transparent'
+                art=art.rotate(-element['rotation'],Image.Resampling.BICUBIC,expand=expand)
+            art=art.resize((size,size),Image.Resampling.LANCZOS)
         if element['opacity'] < 100:
             art.putalpha(art.getchannel('A').point(lambda v: v*element['opacity']/100))
         x=round((canvas.width-size)*element['x']/100)
         y=round((canvas.height-size)*element['y']/100)
         canvas.alpha_composite(art, (x, y))
+    if not canvas.getbbox():
+        raise ValueError('No visible artwork')
     if spec['shape'] == 'Text only' and not spec.get('elements'):
         # Keep a transparent pixel around the ink for previews and contour tracing.
         left, top, right, bottom = canvas.getbbox()

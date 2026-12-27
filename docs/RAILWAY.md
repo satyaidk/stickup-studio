@@ -49,3 +49,5 @@ If a **new empty** volume is root-owned and the app cannot write, use Railway's 
 For rollback, redeploy the last working Docker revision against the same compatible volume. Restore a backup if a schema change requires it.
 
 Railway references cover [Dockerfiles](https://docs.railway.com/builds/dockerfiles), [volume permissions and limits](https://docs.railway.com/volumes/reference), [backups](https://docs.railway.com/volumes/backups) and [public networking](https://docs.railway.com/networking/public-networking).
+
+The PDF finishing build installs ReportLab through the worker requirements file. Redeploy with a fresh Docker build when upgrading. Verify a sheet PDF with optional marks, bleed, and a CutContour spot separation using disposable artwork before sending it to production.

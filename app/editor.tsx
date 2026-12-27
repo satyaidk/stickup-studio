@@ -1,3 +1,4 @@
+import {defaultPaper, paperSchema, type Paper, type PdfOptions} from './model';
 import { useDraft } from './useDraft';
 import { activate, pagesOf, revisePages, type PageAction } from './pages';
 import { prepareBatch } from './previews';
@@ -105,6 +106,7 @@ function useStudioController() {
     choose('Select');
   }
   const gap = doc.gap ?? 3;
+  const paper = doc.paper ?? defaultPaper;
   const [allSize, setBatchSize] = useState(35);
   const [snapping,setSnapping]=useState(true);
   const [rulers,setRulers]=useState(false);
@@ -116,13 +118,13 @@ function useStudioController() {
     if(guides.length>=40)return setError('Remove a guide before adding another. Each page holds 40.');
     change({guides:[...guides,{axis,at}]});
   }
-  const conflict = sheet && items.some(a => !fits(a, items, gap));
+  const conflict = sheet && items.some(a => !fits(a, items, gap, paper));
   function layout(next: Item[], spacing = gap, label?: string) {
     if (next.length > 50) {
       setError('Up to 50 stickers fit in one page. Extract a smaller group.');
       return false;
     }
-    const packed = arrange(next, spacing);
+    const packed = arrange(next, spacing, paper);
     if (!packed) {
       setError('No free layout found. Reduce sticker size or spacing and try again.');
       return false;
@@ -136,11 +138,26 @@ function useStudioController() {
     setZoom(1);
     return true;
   }
+  function changePaper(nextPaper:Paper) {
+    if(!paperSchema.safeParse(nextPaper).success)return setError('Check paper dimensions and margin.');
+    const pages = pagesOf(doc);
+    for (const [index,page] of pages.entries()) {
+      if (page.guides?.some(guide=>guide.at>(guide.axis==='x'?nextPaper.width:nextPaper.height))) {
+        return setError('Remove guides outside the new paper on page '+(index+1)+' first.');
+      }
+      const gap=page.gap??3;
+      const items = page.items.every(item=>fits(item,page.items,gap,nextPaper))
+        ? page.items : arrange(page.items,gap,nextPaper);
+      if (!items) return setError('Stickers do not fit the new paper on page '+(index+1)+'. Reduce their size or spacing first.');
+      pages[index]={...page,items};
+    }
+    if(change({...activate({...doc,paper:nextPaper},pages,doc.pageIndex??0),id:doc.id||crypto.randomUUID()}))setZoom(1);
+  }
   function split(designs: Item[]) {
     const batch = [...items.slice(0,selectedIndex), ...designs, ...items.slice(selectedIndex+1)];
     const pinned = batch.some(a=>a.groupId || a.locked || a.hidden);
-    const packed = pinned ? paginate(designs,gap,items.filter(i=>i!==selectedItem)) : paginate(batch, gap);
-    if (!packed) return setError('A sticker is too large for A4. Reduce its size first.');
+    const packed = pinned ? paginate(designs,gap,items.filter(i=>i!==selectedItem),paper) : paginate(batch, gap, [], paper);
+    if (!packed) return setError('A sticker is too large for this paper. Reduce its size first.');
     const pages = pagesOf(doc);
     const index = doc.pageIndex ?? 0;
     pages.splice(index,1,...packed.map(items=>({items,gap,background,guides:doc.guides})));
@@ -188,16 +205,16 @@ function useStudioController() {
     setFocused(false);
     setZoom(1);
     if (sheet) return;
-    if (!items.every(a => fits(a, items, gap))) return layout(items);
+    if (!items.every(a => fits(a, items, gap, paper))) return layout(items);
     const next = {...doc,sheet:true};
     setProject(next);
     if (doc===saved) setSaved(next);
     if (doc===recovered) setRecovered(next);
     setSelection(selectedIds);
   }
-  const fit = Math.max(.1, Math.min((space[0] - 74) / (showSheet ? 210 : 94), (space[1] - 74) / (showSheet ? 297 : 94)));
+  const fit = Math.max(.1, Math.min((space[0] - 74) / (showSheet ? paper.width : 94), (space[1] - 74) / (showSheet ? paper.height : 94)));
   const scale = fit * zoom;
-  const cut = selectedItem?.cut || {
+  const cut:NonNullable<Item['cut']> = selectedItem?.cut || {
     visible: false,
     color: '#ff0088'
   };
@@ -218,17 +235,17 @@ function useStudioController() {
       el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
     }
   }, [zoom, showSheet, centerW, centerH, scale]);
-  function trace(all = false) {
+  function trace(all = false, includeArtwork = false) {
     if (all ? !items.length : !selectedItem) return;
-    run('Tracing exterior paths', async () => {
+    run(includeArtwork?'Rendering artwork and cutlines':'Tracing exterior paths', async () => {
       const blob = await (await request('render', {
         ...doc,
-        mode: all ? 'sheetCut' : 'cutline',
+        mode: all ? (includeArtwork?'sheetSvg':'sheetCut') : (includeArtwork?'stickerSvg':'cutline'),
         items: all ? items : [selectedItem]
       })).blob();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = doc.name + (all && doc.otherPages?.length ? '-page-' + ((doc.pageIndex ?? 0)+1) : '') + (all ? '-A4-cutlines.svg' : '-cutline.svg');
+      a.download = doc.name + (all && doc.otherPages?.length ? '-page-' + ((doc.pageIndex ?? 0)+1) : '') + (includeArtwork?'-artwork.svg':all?'-sheet-cutlines.svg':'-cutline.svg');
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     });
@@ -295,12 +312,12 @@ function useStudioController() {
       ...v
     };
     if (a.groupId && (wanted.x!==a.x || wanted.y!==a.y)) {
-      const moved=translateSelection(items,items.filter(i=>i.groupId===a.groupId).map(i=>i.id),wanted.x-a.x,wanted.y-a.y,gap);
+      const moved=translateSelection(items,items.filter(i=>i.groupId===a.groupId).map(i=>i.id),wanted.x-a.x,wanted.y-a.y,gap,paper);
       if (!moved) return setError('No room to move the group here.');
       return change({items:moved},[a.id]);
     }
-    const next = sheet && !a.groupId ? place(wanted, items, gap) : wanted;
-    if (a.groupId && !fits(wanted,items,gap)) return setError('Ungroup or make room before changing the size.');
+    const next = sheet && !a.groupId ? place(wanted, items, gap, true, paper) : wanted;
+    if (a.groupId && !fits(wanted,items,gap,paper)) return setError('Ungroup or make room before changing the size.');
     if (!next) return setError('No room for that change. Reduce size or spacing, or arrange the sheet first.');
     change({
       items: items.map(b => b === a ? next : b)
@@ -352,7 +369,7 @@ function useStudioController() {
   }
   function add(a: Item) {
     if (items.length >= 50) return setError('This page has 50 stickers. Add another page.');
-    const next = sheet || items.length ? place(a, items, gap) : a;
+    const next = sheet || items.length ? place(a, items, gap, true, paper) : a;
     if (!next) return setError('No free space. Use Arrange to make room first.');
     setZoom(1);
     if (!change({items:[...items,next],sheet:sheet || !!items.length},[a.id])) return;
@@ -376,7 +393,7 @@ function useStudioController() {
         angle:previous.angle,border:previous.border,color:previous.color,smooth:previous.smooth,
         samples:undefined,trim:undefined,feather:undefined,region:undefined,joined:undefined,
         scan:undefined,localMask:undefined,lasso:undefined};
-      const placed=sheet?place(replacement,items,gap):replacement;
+      const placed=sheet?place(replacement,items,gap,true,paper):replacement;
       if(!placed)throw Error('No room for this design. Reduce its size and try again.');
       if(change({items:items.map(i=>i===previous?placed:i)}))open('');
     });
@@ -396,7 +413,7 @@ function useStudioController() {
       if(item.groupId && !groupIds.has(item.groupId)) groupIds.set(item.groupId,crypto.randomUUID());
       return {...item,id:crypto.randomUUID(),groupId:item.groupId && groupIds.get(item.groupId)};
     });
-    const next=placeCopies(items,copies,gap);
+    const next=placeCopies(items,copies,gap,paper);
     if (!next) return setError('The whole selection needs more room. Add a page or reduce the selection.');
     if (!change({items:next,sheet:true},copies.map(item=>item.id))) return;
     setFocused(false);
@@ -417,7 +434,7 @@ function useStudioController() {
   }
   function moveSelection(dx:number,dy:number) {
     if (!selectedIds.length || (!dx && !dy)) return;
-    const next = translateSelection(items,selectedIds,dx,dy,gap);
+    const next = translateSelection(items,selectedIds,dx,dy,gap,paper);
     if (!next) return setError('Move blocked. Keep the selection inside the margins and clear of other stickers.');
     change({items:next});
   }
@@ -441,7 +458,7 @@ function useStudioController() {
     setFocused(false);
   }
   function align(axis:'x'|'y', mode:Alignment) {
-    const next=alignLayers(items,selectedIds,axis,mode,gap);
+    const next=alignLayers(items,selectedIds,axis,mode,gap,paper);
     if (!next) return setError('Not enough space. Move stickers apart or reduce the gap.');
     if(next.some((i,n)=>i[axis]!==items[n][axis])) change({items:next});
     setFocused(false);
@@ -539,9 +556,22 @@ function useStudioController() {
       })).blob();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = doc.name + (all && doc.otherPages?.length ? '-page-' + ((doc.pageIndex ?? 0)+1) : '') + (all ? '-A4' : mode === 'fourK' ? '-4K' : mode === 'hd' ? '-HD' : '') + '.png';
+      a.download = doc.name + (all && doc.otherPages?.length ? '-page-' + ((doc.pageIndex ?? 0)+1) : '') + (all ? '-sheet' : mode === 'fourK' ? '-4K' : mode === 'hd' ? '-HD' : '') + '.png';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      open('');
+    });
+  }
+  function downloadPdf(all:boolean,pdfOptions?:PdfOptions) {
+    if(!all&&!selectedItem)return;
+    run('Preparing print PDF', async()=>{
+      const response=await request('render',all ? {...doc,mode:'sheetPdf',pdfOptions} :
+        {...doc,mode:'singlePdf',items:[selectedItem]});
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(await response.blob());
+      a.download=doc.name+(all?'-sheets.pdf':'-sticker.pdf');
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),5000);
       open('');
     });
   }
@@ -674,7 +704,7 @@ function useStudioController() {
   const status = draft.failed ? 'Draft failed' : doc===saved ? 'Saved locally'
     : doc===recovered ? 'Opened copy' : dirty ? draft.status : 'Local project';
   return {
-    doc, goToPage, managePage, focusSticker, showSheet, moveSelection,
+    doc, paper, changePaper, goToPage, managePage, focusSticker, showSheet, moveSelection,
     snapping,setSnapping,rulers,setRulers,showGuides,setShowGuides,addGuide,
     change,
     edit,
@@ -743,7 +773,7 @@ function useStudioController() {
     errorMessage,
     setError,
     trace,
-    download,
+    download, downloadPdf,
     browse,
     file,
     upload,applyDesign,

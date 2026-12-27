@@ -11,8 +11,8 @@ test('local route integration with SQLite and Python',async()=>{
  const root=process.cwd(),temp=mkdtempSync(resolve('test-'))
  try{
  mkdirSync(temp+'/api/action',{recursive:true})
- for(const [from,to] of [['model','model'],['api/[action]/route','api/action/route']]){
- const js=ts.transpileModule(readFileSync('app/'+from+'.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+ for(const [from,to] of [['model','model'],['packing','packing'],['pages','pages'],['imageWorker','imageWorker'],['api/[action]/route','api/action/route']]){
+ const js=ts.transpileModule(readFileSync('app/'+from+'.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,rewriteRelativeImportExtensions:true,target:ts.ScriptTarget.ES2022}}).outputText
  writeFileSync(temp+'/'+to+'.js',js)
  }
  writeFileSync(temp+'/package.json','{"type":"commonjs"}')
@@ -40,7 +40,7 @@ test('local route integration with SQLite and Python',async()=>{
  const res=await (body?POST:GET)(new Request('http://localhost/api/'+path,body?{method:'POST',body:data}:{}))
  if(!res.ok)throw Error(await res.text())
  if(res.headers.get('Content-Type').includes('svg'))return res.text()
- return res.headers.get('Content-Type').includes('png')?Buffer.from(await res.arrayBuffer()):res.json()
+ return /png|pdf/.test(res.headers.get('Content-Type'))?Buffer.from(await res.arrayBuffer()):res.json()
  }
  const py=(code,input)=>execFileSync(process.env.STUDIO_PYTHON||'python',['-c',code],{input})
  const png=py("from PIL import Image,ImageDraw;import sys;i=Image.new('RGB',(300,300),'white');ImageDraw.Draw(i).ellipse((60,60,240,240),'red');i.save(sys.stdout.buffer,'PNG')")
@@ -138,6 +138,62 @@ test('local route integration with SQLite and Python',async()=>{
  assert.equal(out.readUInt32BE(20),h)
  py("from PIL import Image;import sys;i=Image.open(sys.stdin.buffer);assert i.getpixel((0,0))[3]==0 and i.getpixel((i.width//2,i.height//2))==(255,0,0,255) and abs(i.info['dpi'][0]-300)<1",out)
  }
+
+ const paper={width:279.4,height:215.9,margin:8}
+ const landscape={...doc,paper}
+ const raster=await api('render',{...landscape,mode:'sheet'})
+ assert.equal(raster.readUInt32BE(16),3300)
+ assert.equal(raster.readUInt32BE(20),2550)
+ const vector=await api('render',{...landscape,mode:'sheetCut'})
+ assert.match(vector,/width="279.4000mm" height="215.9000mm"/)
+ const combined=await api('render',{...landscape,mode:'sheetSvg'})
+ assert.match(combined,/<g id="Artwork"><image[^>]+href="data:image\/png;base64,/)
+ assert.match(combined,/<g id="CutContour">/)
+ assert.doesNotMatch(vector,/data:image/)
+
+ const pdf=await api('render',{...landscape,mode:'sheetPdf',otherPages:[{items:[]}],pageIndex:1})
+ const boxesPdf=[...pdf.toString('latin1').matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/g)]
+ assert.equal(boxesPdf.length,2)
+ for(const match of boxesPdf){
+   assert.ok(Math.abs(Number(match[1])-792)<0.0001)
+   assert.ok(Math.abs(Number(match[2])-612)<0.0001)
+ }
+ const singlePdf=await api('render',{...doc,mode:'singlePdf'})
+ const point=singlePdf.toString('latin1').match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/)
+ assert.ok(point)
+ for(const size of point.slice(1))assert.ok(Math.abs(Number(size)*25.4/72-50)<.0001)
+ await assert.rejects(api('render',{...landscape,mode:'sheetPdf',items:[{...i,x:1}]}),/clearance and margins/)
+
+ const decorated=await api('render',{...landscape,mode:'sheetPdf',pdfOptions:{cutlines:true,registration:true,bleed:1}})
+ assert.match(decorated.toString('latin1'),/\/Separation\s+\/CutContour/)
+ assert.doesNotMatch(pdf.toString('latin1'),/\/Separation\s+\/CutContour/)
+ const closeToEdge={...i,x:30}
+ await assert.rejects(api('render',{...doc,mode:'sheetPdf',items:[closeToEdge],pdfOptions:{registration:true}}),/extra space/)
+ await assert.rejects(api('render',{...doc,mode:'sheetPdf',items:[closeToEdge],pdfOptions:{bleed:1}}),/extra space/)
+ const malformed=await POST(new Request('http://localhost/api/projects',{
+   method:'POST',headers:{Origin:'null'},body:'{}'
+ }))
+ assert.equal(malformed.status,400)
+
+ // Only a fixed number of expensive requests may wait. Cancellation frees their slots.
+ const controllers=Array.from({length:14},()=>new AbortController())
+ const concurrent=controllers.map(controller=>POST(new Request('http://localhost/api/render',{
+   method:'POST',body:JSON.stringify({...doc,mode:'sheetPdf'}),signal:controller.signal
+ })))
+ try {
+   const saturated=await Promise.any(concurrent.map(async job=>{
+     const result=await job
+     assert.equal(result.status,503)
+     assert.match((await result.json()).error,/busy/)
+     return result
+   }))
+   assert.equal(saturated.status,503)
+   assert.deepEqual(await api('projects?id='+doc.id),book)
+ } finally {
+   controllers.forEach(controller=>controller.abort())
+   await Promise.allSettled(concurrent)
+ }
+ assert.equal((await api('render',{...doc,mode:'preview'})).readUInt32BE(16),850)
  }finally{process.chdir(root);rmSync(temp,{recursive:true,force:true})}
 })
 

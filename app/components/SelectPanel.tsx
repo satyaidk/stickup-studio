@@ -10,7 +10,7 @@ export function SelectPanel() {
     unit,
     setUnits,
     edit,
-    sheet
+    sheet, paper
   } = useEditor();
   if (!selectedItem) return null;
   return <article>
@@ -40,10 +40,10 @@ export function SelectPanel() {
         });
       }} />)}</div>
     {sheet && <div className="pair">
-      <Field label="Center X (mm)" value={selectedItem.x} max={210} on={x => edit({
+      <Field label="Center X (mm)" value={selectedItem.x} max={paper.width} on={x => edit({
         x
       })} />
-      <Field label="Center Y (mm)" value={selectedItem.y} max={297} on={y => edit({
+      <Field label="Center Y (mm)" value={selectedItem.y} max={paper.height} on={y => edit({
         y
       })} />
     </div>}

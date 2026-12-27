@@ -11,7 +11,7 @@ import { LayersPanel } from './LayersPanel';
 
 export function Inspector({close}:{close:()=>void}) {
   const {
-    panel, sheet, open, items, selectedIds,
+    panel, sheet, paper, open, items, selectedIds,
     selectedItem
   } = useEditor();
   return <aside id="properties" tabIndex={-1} aria-label="Sticker properties">
@@ -23,8 +23,8 @@ export function Inspector({close}:{close:()=>void}) {
       <strong>{items.length} {items.length===1?'sticker':'stickers'} on this page</strong>
       <p>Select artwork on the sheet or use Layers to edit several stickers.</p>
     </div> : !selectedItem ? <div className="placeholder">
-      <strong>{sheet ? 'A4 sticker sheet' : 'Single sticker'}</strong>
-      <p>{sheet ? '210 × 297 mm with 5 mm margins. Add artwork to arrange your sheet.' : 'Set the finished size, remove the background and add a border after you upload.'}</p>
+      <strong>{sheet ? 'Sticker sheet' : 'Single sticker'}</strong>
+      <p>{sheet ? `${paper.width} × ${paper.height} mm with ${paper.margin} mm margins. Add artwork to arrange your sheet.` : 'Set the finished size, remove the background and add a border after you upload.'}</p>
     </div> : <>
       <StickerInfo />
       {panel === 'Select' && (selectedIds.length>1 ? <LayersPanel/> : <SelectPanel />)}

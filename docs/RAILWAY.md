@@ -5,7 +5,7 @@ Deploy the repository directly from GitHub as **one Docker service with one pers
 ## Select the code
 
 1. In Railway, create a project and choose **Deploy from GitHub repo**. Grant the Railway GitHub app access to `satyaidk/stickup-studio`.
-2. Select `prod` for production. Check the selected commit includes the root Dockerfile. Use a separate service and separate volume for staging so test writes stay out of the production library.
+2. Select `stage` for the staging service and `prod` for production. Check the selected commit includes the root Dockerfile. Use separate services and volumes so test writes stay out of the production library.
 3. Use the repository root. Check the build logs show Dockerfile detection. Leave build and start overrides empty. The image installs Node 24, Python 3.11, Pillow, NumPy, headless OpenCV and DejaVu fonts. The Docker command binds Next.js to all interfaces and reads Railway's PORT. The local npm start script binds to loopback.
 
 ## Attach storage before uploading
@@ -29,8 +29,8 @@ If a **new empty** volume is root-owned and the app cannot write, use Railway's 
 
 ## Verify before switching traffic
 
-1. Keep access restricted to trusted users. The project library is shared and has no built-in account isolation. Use an authenticated proxy or private access for sensitive artwork. A public Railway domain alone provides no login.
-2. Under Settings → Networking, configure the domain and route to the service's listening port. If using a proxy, preserve the original Host header. A health check on `/` confirms the web process starts.
+1. Enable [private workspaces](#enable-private-workspaces) before allowing public access. The default local mode shares one library. Keep any local-mode service within a trusted private network.
+2. Under Settings → Networking, configure the domain and route to the service's listening port. If using a proxy, preserve the original Host header. Set the Railway health check path to `/healthz`. It returns 200 when access settings and workspace directories are ready, even when the homepage asks for sign-in. It returns 503 when setup is unavailable.
 3. Upload an image, extract a sticker, edit a text label, preview a border, and export a PNG and SVG. This exercises the Python worker. Loading the home page alone does not.
 4. Save a named project. Redeploy the same service with the volume attached. Reopen the project and confirm the original artwork and export still work. Configure volume backups before storing important projects.
 5. Switch your domain only after these checks. Keep the previous deployment available during migration. Temporary Vercel files do not transfer automatically. To move an existing local library, stop writes and copy the complete data directory, including SQLite files and artwork, together.
@@ -51,3 +51,18 @@ For rollback, redeploy the last working Docker revision against the same compati
 Railway references cover [Dockerfiles](https://docs.railway.com/builds/dockerfiles), [volume permissions and limits](https://docs.railway.com/volumes/reference), [backups](https://docs.railway.com/volumes/backups) and [public networking](https://docs.railway.com/networking/public-networking).
 
 The PDF finishing build installs ReportLab through the worker requirements file. Redeploy with a fresh Docker build when upgrading. Verify a sheet PDF with optional marks, bleed, and a CutContour spot separation using disposable artwork before sending it to production.
+
+## Enable private workspaces
+
+Before opening the service to users, provision accounts using the [private workspace guide](PRIVATE_WORKSPACES.md). Set `STUDIO_REQUIRE_AUTH=1` and the generated `STUDIO_ACCOUNTS` JSON in the Railway service variables. Verify the HTTPS sign-in prompt and separate libraries on a staging service first. Each account uses a directory within the existing persistent volume. Shared library data requires an explicit migration.
+
+### Verify staging before promotion
+
+Run these checks against the staging HTTPS address after the staging service starts:
+
+```sh
+curl --fail --silent --show-error "$STUDIO_STAGING_URL/healthz"
+curl --silent --show-error --output /dev/null --write-out '%{http_code}\n' "$STUDIO_STAGING_URL/"
+```
+
+The readiness response should be `{"status":"ready"}`. The anonymous homepage request should return 401 in private mode. Use two disposable accounts to verify sign-in, separate project lists, asset isolation and PDF export. Redeploy the same service and verify the test project and artwork reopen from the volume. Check the [release checklist](RELEASE_CHECKLIST.md) before switching traffic.

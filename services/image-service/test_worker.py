@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import uuid
 import urllib.request
 import pytest
@@ -30,11 +31,11 @@ def test_bad(sample):
 def api(path, data=None):
     if isinstance(data, dict):
         data = json.dumps(data).encode()
-    with urllib.request.urlopen('http://127.0.0.1:3000/api/' + path, data, timeout=50) as res:
+    with urllib.request.urlopen(os.getenv('STUDIO_URL', 'http://127.0.0.1:3000') + '/api/' + path, data, timeout=50) as res:
         return res.read()
 
 
-@pytest.mark.skipif(not __import__('os').getenv('STUDIO_TEST_API'), reason='needs running app')
+@pytest.mark.skipif(not os.getenv('STUDIO_TEST_API'), reason='needs running app')
 def test_api(sample):
     asset = json.loads(api('assets', sample))
     assert Image.open(io.BytesIO(api('assets?id=' + asset['id']))).size == (300, 300)

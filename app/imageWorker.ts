@@ -52,7 +52,7 @@ export async function processImage(action:string,input:string,directory:string,r
       return await new Promise<Buffer>((resolveOutput,reject)=>{
         const child=execFile(process.env.STUDIO_PYTHON||'python',[resolve('services/image-service/worker.py'),action],{
           cwd:directory,maxBuffer:100*1024*1024,encoding:'buffer',windowsHide:true,
-          env:{...process.env,OPENCV_FOR_THREADS_NUM:'1',OPENBLAS_NUM_THREADS:'1'}
+          env:{...process.env,STUDIO_ACCOUNTS:undefined,OPENCV_FOR_THREADS_NUM:'1',OPENBLAS_NUM_THREADS:'1'}
         },(error,output)=>{
           signal.removeEventListener('abort',cancel)
           if(error)reject(Error('Processing failed'))

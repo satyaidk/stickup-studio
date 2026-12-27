@@ -1,16 +1,17 @@
 // Run after a production build. This server never opens the working library.
 const {chromium}=require('playwright')
 const {spawn}=require('node:child_process')
+const {createHash,randomBytes}=require('node:crypto')
 const {mkdtempSync}=require('node:fs')
 const {tmpdir}=require('node:os')
 const {join}=require('node:path')
 const assert=require('node:assert/strict')
 const {test}=require('node:test')
 
-async function studio(t) {
+async function studio(t,{env={},httpCredentials}={}) {
   const data=mkdtempSync(join(tmpdir(),'studio-recovery-'))
   const server=spawn(process.execPath,[require.resolve('next/dist/bin/next'),'start','-H','127.0.0.1','-p','0'],{
-    env:{...process.env,STUDIO_DATA:data},windowsHide:true,stdio:['ignore','pipe','inherit']
+    env:{...process.env,...env,STUDIO_DATA:data},windowsHide:true,stdio:['ignore','pipe','inherit']
   })
   t.after(()=>server.kill())
   const url=await new Promise((resolve,reject)=>{
@@ -25,10 +26,10 @@ async function studio(t) {
     ? {executablePath:process.env.STUDIO_BROWSER_EXECUTABLE}
     : {channel:process.env.CHROME_CHANNEL || 'chrome'})
   t.after(()=>browser.close())
-  const context=await browser.newContext()
+  const context=await browser.newContext({httpCredentials})
   const p=await context.newPage()
   context.setDefaultTimeout(10000)
-  return {p,url,context}
+  return {p,url,context,browser}
 }
 
 test('layered design reopens with independent text, shapes and reusable colors', {timeout:90000}, async t=>{
@@ -461,4 +462,39 @@ test('photo layers, landscape paper and a multipage print PDF', {timeout:90000},
     assert.ok(Math.abs(Number(width)-792)<.0001)
     assert.ok(Math.abs(Number(height)-612)<.0001)
   }
+})
+
+test('private browser accounts sign in and see independent libraries', {timeout:90000}, async t=>{
+  const alice=randomBytes(32).toString('base64url')
+  const bob=randomBytes(32).toString('base64url')
+  const digest=token=>createHash('sha256').update(token).digest('hex')
+  const {p,url,browser,context}=await studio(t,{
+    env:{STUDIO_REQUIRE_AUTH:'1',STUDIO_ACCOUNTS:JSON.stringify({alice:digest(alice),bob:digest(bob)})},
+    httpCredentials:{username:'alice',password:alice}
+  })
+  const readiness=await fetch(url+'/healthz')
+  assert.equal(readiness.status,200)
+  assert.deepEqual(await readiness.json(),{status:'ready'})
+  const blocked=await fetch(url)
+  assert.equal(blocked.status,401)
+  assert.match(blocked.headers.get('www-authenticate'),/^Basic/)
+  assert.equal(blocked.headers.get('cache-control'),'private, no-store')
+  const response=await p.goto(url)
+  assert.equal(response.status(),200)
+  const image=await p.locator('.empty svg').first().screenshot()
+  await p.locator('input[type=file]').setInputFiles({name:'sample.png',buffer:image,mimeType:'image/png'})
+  await p.waitForSelector('.object')
+  const name=p.getByLabel('Project name')
+  await name.fill('Alice sticker')
+  await name.press('Enter')
+  await p.locator('header [title^="Save project"]').click()
+  await p.locator('header [role=status]').filter({hasText:'Saved locally'}).waitFor()
+  const [project]=await (await context.request.get(url+'/api/projects')).json()
+  assert.equal(project.name,'Alice sticker')
+  const other=await browser.newContext({httpCredentials:{username:'bob',password:bob}})
+  const page=await other.newPage()
+  await page.goto(url)
+  await page.locator('header [title="Open project"]').click()
+  await page.getByText(/No projects saved yet/).waitFor()
+  assert.equal((await other.request.get(url+'/api/projects?id='+project.id)).status(),400)
 })

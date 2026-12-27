@@ -194,3 +194,19 @@ From the root with the virtual environment active, npm run check passed TypeScri
 The Docker build initially lacked trust for Cloud HTTPS package downloads. A session-only BuildKit CA mount preserved TLS verification and the build passed without changing the repository Dockerfile. A network-isolated container running as UID 1000 rendered text, imported artwork, saved a project and exported a decorated PDF. A replacement container read the project and normalized artwork from the same disposable volume. Railway and physical equipment were outside this verification run.
 
 Next priorities are account ownership and authorization for public projects, calibrated print and cutter proofing, and cutter-specific registration modes. This increment remains on the local development branch.
+
+## 2026-12-27 Phase 6 private workspaces
+
+The local codex/private-workspaces branch starts from stage at 45a21a5. The entry page challenges through proxy.ts and each API handler authorizes storage through app/workspaceAccess.ts. With STUDIO_REQUIRE_AUTH=1, an absent or invalid STUDIO_ACCOUNTS setting returns 503. When configured, credentials select one account's directory. Set STUDIO_DATA to the usual persistent volume. Account digests and passwords are managed separately from that volume. No application dependencies changed.
+
+With the existing virtual environment active, npm run check passed TypeScript, lint and 19 Node tests. npm run build passed. STUDIO_TEST_API=1 python -m pytest services -q passed 41 tests against disposable production storage. Chromium passed ten editor scenarios and nine recovery scenarios including sign-in and library isolation. A non-root Docker smoke test confirmed the login challenge, private cache policy, owner PDF access and account isolation across container replacement. The container build used the session CA as a build secret. See DEVELOPMENT_GUIDE.md and PRIVATE_WORKSPACES.md for setup and verification.
+
+Next, validate private mode on Railway staging with disposable accounts and a backup before assigning any legacy library. Then run an actual-size printer proof and confirm CutContour and registration behavior on the intended cutter. No Railway settings changed, and this increment remains local until a PR is requested.
+
+## 2026-12-27 Stage release PR preparation
+
+The codex/private-workspaces branch contains the private workspace commit e848f65 and the release verification changes. /healthz checks configuration and storage without exposing account data or requiring sign-in. Set Railway's health check to /healthz. The GitHub workflow runs scripts/release-check.sh and publishes a disposable 50 mm proof for the physical checks in RELEASE_CHECKLIST.md. No application dependencies were added.
+
+Verified with the existing virtual environment and Chromium active. bash scripts/release-check.sh passed npm run check, npm run build, 41 Python tests with the live API flag, ten editor scenarios and nine recovery scenarios. npm run check also passed the updated readiness assertions for 19 total Node tests. A non-root Docker build and disposable volume replacement confirmed readiness, private sign-in, owner export and cross-account isolation. The Cloud build mounted its CA as a BuildKit secret. The digital print proof dimensions and spot separation were checked independently.
+
+For staging, deploy stage with STUDIO_REQUIRE_AUTH=1, STUDIO_ACCOUNTS and the usual writable STUDIO_DATA volume. No Railway credentials or staging deployment were available in the current workspace. Verify staging over HTTPS and perform physical printer and cutter checks before promoting. Use the device's documented registration workflow if generic marks do not apply.

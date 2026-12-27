@@ -78,6 +78,12 @@ IMPLEMENTED refers to the specified subset supported by source and automated che
 - Python jobs run asynchronously with bounded concurrency, queue limits and a deadline. Storage requests do not wait behind image jobs.
 - Cutter-specific registration, physical print proofs, and private project ownership remain open.
 
+## Release access controls
+
+- Deployments can require browser sign-in and assign separate storage to each provisioned account. Projects, drafts, archives, Trash, image files and worker reads all use that account's directory. Private API responses use no-store.
+- Shared local mode remains available for trusted use. Public deployments should enable fail-closed authentication and migrate useful legacy data only after confirming ownership. See [Private workspaces](PRIVATE_WORKSPACES.md).
+- Railway activation and validation, and calibrated printer and cutter proofs, remain open.
+
 ## Verification gaps and order of work
 
 1. **Phase 0**. Rebuild from pinned dependencies, record the Node and Python baselines and fix focused regressions before expanding functionality.

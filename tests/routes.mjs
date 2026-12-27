@@ -12,13 +12,15 @@ test('local route integration with SQLite and Python',async t=>{
  const root=process.cwd(),temp=mkdtempSync(resolve('test-'))
  try{
  mkdirSync(temp+'/api/action',{recursive:true})
- for(const [from,to] of [['model','model'],['packing','packing'],['pages','pages'],['imageWorker','imageWorker'],['workspaceAccess','workspaceAccess'],['api/[action]/route','api/action/route']]){
+ mkdirSync(temp+'/healthz',{recursive:true})
+ for(const [from,to] of [['model','model'],['packing','packing'],['pages','pages'],['imageWorker','imageWorker'],['workspaceAccess','workspaceAccess'],['studioStorage','studioStorage'],['healthz/route','healthz/route'],['api/[action]/route','api/action/route']]){
  const js=ts.transpileModule(readFileSync('app/'+from+'.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,rewriteRelativeImportExtensions:true,target:ts.ScriptTarget.ES2022}}).outputText
  writeFileSync(temp+'/'+to+'.js',js)
  }
  writeFileSync(temp+'/package.json','{"type":"commonjs"}')
  process.env.STUDIO_DATA=temp+"/data"
  const {GET,POST}=await import(pathToFileURL(temp+'/api/action/route.js'))
+ const {GET:health}=await import(pathToFileURL(temp+'/healthz/route.js'))
  const chunk=new Uint8Array(1024*1024)
  let emitted=0,cancelled=false
  const oversized=new ReadableStream({
@@ -211,9 +213,21 @@ test('local route integration with SQLite and Python',async t=>{
      delete process.env.STUDIO_ACCOUNTS
      process.env.STUDIO_REQUIRE_AUTH='1'
      assert.equal((await endpoint('projects')).status,503)
+     assert.equal(health().status,503)
      process.env.STUDIO_ACCOUNTS='{}'
      assert.equal((await endpoint('projects')).status,503)
-     process.env.STUDIO_ACCOUNTS=JSON.stringify({alice:digest(alice),bob:digest(bob)})
+     const accounts={alice:digest(alice),bob:digest(bob)}
+     process.env.STUDIO_ACCOUNTS=JSON.stringify(accounts)
+     const ready=health()
+     assert.equal(ready.status,200)
+     assert.equal(ready.headers.get('cache-control'),'no-store')
+     assert.deepEqual(await ready.json(),{status:'ready'})
+     writeFileSync(temp+'/data/workspaces/account-jammed','blocked directory')
+     process.env.STUDIO_ACCOUNTS=JSON.stringify({...accounts,jammed:digest(randomBytes(32).toString('base64url'))})
+     const unavailable=health()
+     assert.equal(unavailable.status,503)
+     assert.deepEqual(await unavailable.json(),{status:'unavailable'})
+     process.env.STUDIO_ACCOUNTS=JSON.stringify(accounts)
      const denied=await endpoint('projects')
      assert.equal(denied.status,401)
      assert.match(denied.headers.get('www-authenticate'),/^Basic/)

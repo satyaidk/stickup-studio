@@ -14,3 +14,5 @@ Project Trash uses an additive SQLite table in the existing data directory. Keep
 Rebuild the image when upgrading to PDF finishing. The existing Docker build installs ReportLab through the worker requirements file. Image work runs asynchronously with two active workers and eight waiting jobs per Next.js process. Keep upstream timeouts above the app's 45-second work deadline.
 
 For a public deployment, enable [private workspaces](PRIVATE_WORKSPACES.md) with `STUDIO_REQUIRE_AUTH=1` and `STUDIO_ACCOUNTS`. Keep the existing persistent volume and migrate legacy data explicitly before exposing it to an account.
+
+For private deployments, use `/healthz` as the unauthenticated readiness endpoint. It checks server access configuration and writable workspace directories. Exercise the Python worker with a real export as part of staging verification.

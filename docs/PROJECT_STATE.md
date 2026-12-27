@@ -174,3 +174,11 @@ Private mode uses browser HTTP Basic authentication with administrator-generated
 Verified a production build, TypeScript and lint, 19 Node tests, 41 Python tests with the live API check, and 19 Chromium scenarios. In an isolated Docker container, two test accounts retained separate project and artwork access after container replacement. The private app and API returned no-store responses. No public deployment was configured or migrated.
 
 See [Private workspaces](PRIVATE_WORKSPACES.md) for setup, password rotation and assigning a legacy shared library to its owner. Public staging verification and physical printer and cutter checks remain open.
+
+## 2026-12-27 Release verification and staging readiness
+
+The stage-bound release increment adds private workspace isolation, a readiness endpoint at /healthz that supports authenticated deployments, a repeatable release-check script, CI for stage and prod PRs, and a generated 50 mm print proof. The release checklist covers Railway staging, account migration, and physical printer and cutter proofing.
+
+The production build, TypeScript, lint, 19 Node tests, 41 Python tests with the live API check, and 19 browser scenarios passed. Digital proof checks confirmed an A4 PDF page, a 591 × 591 PNG, a correctly sized SVG with one closed cutter path, and a PDF CutContour spot separation. A private Docker service passed readiness, owner export and isolation across container replacement.
+
+Railway staging configuration, calibrated physical proofing, and device-specific registration remain open. No production or staging settings were changed.

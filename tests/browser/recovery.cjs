@@ -472,6 +472,9 @@ test('private browser accounts sign in and see independent libraries', {timeout:
     env:{STUDIO_REQUIRE_AUTH:'1',STUDIO_ACCOUNTS:JSON.stringify({alice:digest(alice),bob:digest(bob)})},
     httpCredentials:{username:'alice',password:alice}
   })
+  const readiness=await fetch(url+'/healthz')
+  assert.equal(readiness.status,200)
+  assert.deepEqual(await readiness.json(),{status:'ready'})
   const blocked=await fetch(url)
   assert.equal(blocked.status,401)
   assert.match(blocked.headers.get('www-authenticate'),/^Basic/)

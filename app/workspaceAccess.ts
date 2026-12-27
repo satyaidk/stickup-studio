@@ -24,17 +24,21 @@ function readAccounts(config:string) {
   return new Map(entries.map(([name,value])=>[name,Buffer.from(value,'hex')]))
 }
 
-export function workspaceAccess(request:Request):Access {
+export function workspaceConfiguration() {
   const config=process.env.STUDIO_ACCOUNTS
-  if(config===undefined && process.env.STUDIO_REQUIRE_AUTH!=='1')return {account:null}
+  return config===undefined && process.env.STUDIO_REQUIRE_AUTH!=='1' ? null : readAccounts(config??'')
+}
 
-  let accounts:Map<string,Buffer>
-  try {accounts=readAccounts(config??'')}
+export function workspaceAccess(request:Request):Access {
+  let accounts:ReturnType<typeof workspaceConfiguration>
+  try {accounts=workspaceConfiguration()}
   catch {
     return {response:Response.json({error:'Private workspaces are unavailable. Check the server account configuration.'},{
       status:503,headers:{'Cache-Control':'private, no-store'}
     })}
   }
+
+  if(accounts===null)return {account:null}
 
   const authorization=request.headers.get('authorization')
   const encoded=authorization?.match(/^Basic ([A-Za-z0-9+/]{1,104}={0,2})$/i)?.[1]

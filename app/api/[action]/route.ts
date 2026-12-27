@@ -1,7 +1,7 @@
 import {DatabaseSync} from 'node:sqlite'
 import {ImageWorkerUnavailable,processImage} from '../../imageWorker'
 import {mkdirSync,readFileSync,writeFileSync,unlinkSync} from 'node:fs'
-import {tmpdir} from 'node:os'
+import {serverlessStorage,studioStorageRoot} from '../../studioStorage'
 import sharp from 'sharp'
 import {resolve} from 'node:path'
 import {workspaceAccess,workspaceDirectory} from '../../workspaceAccess'
@@ -10,13 +10,8 @@ import {fits} from '../../packing'
 import {pagesOf} from '../../pages'
 import {project,asset,design,defaultPaper,pdfOptionsSchema} from '../../model'
 
-const serverless=!!(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME ||
- process.env.LAMBDA_TASK_ROOT || process.cwd()==='/var/task')
-// One location for SQLite, original bytes, previews and the worker's cwd.
-const storageRoot=resolve(process.env.STUDIO_DATA || (serverless ? resolve(tmpdir(),'stickup-studio') : 'data'))
-
 async function importImage(dir:string,id:string,body:Buffer,signal:AbortSignal){
- if(!serverless)return JSON.parse((await processImage('upload',id,dir,signal)).toString())
+ if(!serverlessStorage)return JSON.parse((await processImage('upload',id,dir,signal)).toString())
  const image=sharp(body,{limitInputPixels:16_000_000})
  const meta=await image.metadata()
  if(!['png','jpeg','webp'].includes(meta.format) || (meta.pages??1)>1 ||
@@ -271,7 +266,7 @@ async function writeWorkspace(req:Request,dir:string){
 async function accessWorkspace(req:Request, handler:(req:Request,dir:string)=>Promise<Response>) {
  const access=workspaceAccess(req)
  if('response' in access)return access.response
- const response=await handler(req,workspaceDirectory(storageRoot,access.account))
+ const response=await handler(req,workspaceDirectory(studioStorageRoot,access.account))
  if(access.account!==null)response.headers.set('Cache-Control','private, no-store')
  return response
 }

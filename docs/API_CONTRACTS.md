@@ -61,3 +61,5 @@ Python image jobs run with a per-process limit of two active jobs and eight queu
 ## Private workspace access
 
 When `STUDIO_ACCOUNTS` is set, both the homepage and data API require HTTP Basic credentials. The username identifies a provisioned workspace and the password is an administrator-generated random token. Missing or invalid credentials return 401. Missing or invalid deployment configuration returns 503 when auth is required. Successful private API responses use `Cache-Control: private, no-store`. The workspace comes from the authenticated account. Project IDs, draft IDs, and asset IDs resolve only within that account's storage. Existing request and project schemas are unchanged. See [Private workspaces](PRIVATE_WORKSPACES.md) for provisioning and migration.
+
+GET `/healthz` returns 200 with `{status:'ready'}` when access configuration is valid and the configured workspace directories are accessible and writable, or 503 with `{status:'unavailable'}`. The response contains no account details and is never cached. It does not run the image worker.

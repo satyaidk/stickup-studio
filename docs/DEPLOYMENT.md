@@ -8,3 +8,5 @@ From the repository root run `docker compose up -d --build`. Open http://127.0.0
 On a managed container host, use the root Dockerfile, one replica and a persistent disk mounted at /data writable by UID 1000. Route traffic to the port in PORT (default 3000). Keep the original Host header through the proxy. Restrict access to trusted users because the local project library is shared. Point the site to this deployment after validating it. Existing serverless temporary files are not automatically migrated.
 
 A Next.js-only serverless deployment does not run this Dockerfile. Its Sharp upload path alone cannot provide Python tools. A separate Python function would need shared asset storage and a different invocation mechanism.
+
+Project Trash uses an additive SQLite table in the existing data directory. Keep database and artwork backups together. A rollback to a build that predates Trash can show trashed projects in the saved list again. Restrict access to trusted users because all users of a deployment can alter the shared library.

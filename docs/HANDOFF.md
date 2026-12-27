@@ -152,3 +152,27 @@ See DEPLOYMENT.md for the single-container Next.js and Python setup with a Docke
 PRs #4, #6 and #8 changed error reporting, handling of missing Content-Length and trailing slashes. The confirmed EROFS failure occurred before decoding. PR #10 changed serverless storage and import. PR #11 packages Python, fonts and persistent storage for the complete editor. The local Docker run generated text artwork, imported it, detected regions, returned previews, PNGs and SVG, and retrieved artwork after container replacement.
 
 Follow the [Railway guide](RAILWAY.md) for branch selection, volume ownership, deployment checks, backups and rollback. Stage includes the Dockerfile as of d59cd95. Deploy from stage until the Docker changes reach prod. Railway itself has not been verified. The Docker workflow does not resolve the five previously recorded Python design test failures.
+
+## 2026-12-26 Railway public link and storage
+Production stickup-studio is public at https://stickup-studio-production.up.railway.app with no login, so the project library is shared with anyone who has the link. A volume is mounted at /data. RAILWAY_RUN_UID=0 is set and left on because the new volume is root-owned, so the app runs as root; this differs from the temporary override in RAILWAY.md. Verified through the public URL: home page 200, one 8x8 PNG upload 200 (leaves a test asset), project list 200. Python tools, persistence across a redeploy and volume backups were not checked. Next: add authentication, then restore the non-root user.
+
+## 2026-12-26 Phase 0 audit and first Phase 1 reliability fix
+
+Feature branch codex/studio-development-audit is based on prod 076020f. See [audit](DEVELOPMENT_AUDIT.md) and [guide](DEVELOPMENT_GUIDE.md). Changes are limited to the bounded API body reader, standalone text bounds, shared design raster code, test coverage and documentation. Existing design data and storage formats are compatible. No runtime dependencies were added.
+
+Verification from the root with the Python virtual environment active:
+
+- npm run check passed TypeScript, lint and 18 Node tests.
+- npm run build passed.
+- STUDIO_TEST_API=1 python -m pytest services -q passed 36 tests against a local production build.
+- node tests/browser/editor.cjs passed ten subtests and the parent test. node tests/browser/recovery.cjs passed six tests with the installed Chromium. Both used disposable server storage.
+
+Finish Phase 1 with flip behavior, transform consistency and saved-project lifecycle. Verify production volume permissions and access before introducing real user data. Release still requires unified mixed-media silhouettes, configurable paper and print-ready PDF. Railway production was outside this validation run.
+
+## 2026-12-26 Phase 1 editor reliability and Phase 2 extraction increment
+
+Branch codex/studio-development-audit extends the audit commit d50f557. See API_CONTRACTS.md for orientation, the additive project_trash table and revision rules, and the new bridge-multi scan mode. EDITOR.md and DEVELOPMENT_GUIDE.md cover use and verification. Existing saved crops, masks and scan modes retain their source coordinate system.
+
+Verified with the repository's Python environment active and `STUDIO_DATA` pointing to a disposable directory. `npm run check` passed TypeScript, lint and 18 Node tests. `npm run build` passed. `STUDIO_TEST_API=1 python -m pytest services -q` passed 38 tests. With `STUDIO_BROWSER_EXECUTABLE=/usr/bin/chromium` and Playwright available, `node tests/browser/editor.cjs` passed ten scenarios and `node tests/browser/recovery.cjs` passed seven. No suite failures or skips in this final run.
+
+Next priorities are broader real-scan fixtures and worker cancellation, editable mixed-media composition with unified silhouette geometry, then configurable pages and dimension-verified PDF. Public release still requires project ownership and deployment verification. This increment has no new environment variables and remains local for review.

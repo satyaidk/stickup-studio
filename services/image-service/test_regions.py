@@ -173,3 +173,23 @@ def test_jpeg_template_frame_and_reading_order():
             assert abs(x - 30 - 220*(n%4)) <= 3
             assert abs(y - 40 - 220*(n//4)) <= 3
             assert width >= 167 and height >= 167
+
+
+def test_multiple_narrow_connections_keep_all_ink_and_legacy_boxes():
+    sheet = Image.new('RGBA', (460, 160), '#ffffff')
+    draw = ImageDraw.Draw(sheet)
+    for left, color in [(10, 'red'), (170, 'blue'), (330, 'green')]:
+        draw.ellipse((left, 20, left + 119, 139), color)
+    draw.rectangle((120, 79, 180, 81), 'black')
+    draw.rectangle((280, 79, 340, 81), 'black')
+    original, = regions(sheet)
+    assert list(regions(sheet, 'bridge')) == [original]
+
+    separated = regions(sheet, 'bridge-multi')
+    first, second, third = separated
+    assert [first[0], second[0], third[0]] == sorted([first[0], second[0], third[0]])
+    assert first[0] == 10 and third[0] + third[2] == 450
+    joined = isolate(sheet, first, 'bridge-multi', separated, [second, third])
+    assert joined.tobytes() == isolate(sheet, original).tobytes()
+    assert sum(isolate(sheet, box, 'bridge-multi', separated).histogram()[255]
+               for box in separated) == joined.histogram()[255]

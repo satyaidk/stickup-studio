@@ -88,3 +88,17 @@ Set the longest artwork side in mm before adding. Select one design and choose E
 Open Design and choose a base shape or transparent text. The base defines the sticker frame. Add text and Add shape create independent layers above it. Choose an entry in Design layer to edit it. Drag across the preview or use Horizontal and Vertical to move the selected layer through the available space. Zero aligns the layer to the left or top and 100 aligns it to the right or bottom. Size is a percentage of the largest fit after rotation. Layers stay inside the rectangular frame and can extend past curved edges.
 
 Up to 12 extra layers can be moved forward or backward, hidden, duplicated and deleted. A hidden layer remains editable and is omitted from rendered artwork. Lettering effects provide all caps and text outlines. All caps preserves the original typed text. Choose a palette, the color target and a swatch. Project reuses colors from existing designs across the project's pages. Add sticker or Update sticker saves the composition as one sheet item. Undo on the sheet reverts the whole edit.
+
+### Text-only artwork
+
+A standalone Text only design renders to the visible lettering bounds with one transparent pixel around the edge. This reduces blank space in the sticker preview and makes the initial size reflect the lettering. Designs with layers still render into their existing composition frame. Saved artwork continues to use its existing asset until an edit creates a new one.
+
+### Flip artwork and manage saved projects
+
+Select a sticker and open Properties to flip it horizontally or vertically in its own axes. Rotate and resize handles stay in place. Crop and extraction continue to edit the source orientation. Mask brushes can be used on the mirrored canvas. Undo and redo record flips like other artwork edits.
+
+The Open project library can move saved projects to Trash and restore them with their history. Trash keeps editable artwork and original assets. An open project stays in the editor when moved to Trash. Restore and reopen it to resume editing that save, or use Save a copy to preserve the open edits separately.
+
+### Split stickers joined by narrow connections
+
+In Extract, choose Split narrow connections when two to four nearby designs are connected by thin artwork. The mode proposes boundaries on the original sheet. Inspect the regions before extracting, then join or redraw them if a connection belongs to a single design. Previously saved extraction settings keep their original behavior.

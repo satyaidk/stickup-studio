@@ -1,0 +1,29 @@
+# Develop and verify StickUp Studio
+
+The [development audit](DEVELOPMENT_AUDIT.md) tracks current capabilities and the work remaining before release.
+
+## Run locally
+
+Use Node 24, Python 3.11 or a compatible newer interpreter, and DejaVu fonts on Linux. From the repository root in Bash, run:
+
+```sh
+npm ci
+python -m venv .cache/venv
+source .cache/venv/bin/activate
+python -m pip install -r services/image-service/requirements.txt pytest
+npm run dev
+```
+
+Open `http://127.0.0.1:3000`. For a disposable library, start the server with `STUDIO_DATA="$(mktemp -d)" npm run dev`. For normal local use, SQLite and artwork are saved under the repository's ignored `data/` directory. Set `STUDIO_PYTHON` to an absolute interpreter path if the server's PATH does not contain the virtual environment.
+
+## Verify changes
+
+- Run `npm run check` with the virtual environment active. It runs TypeScript, ESLint and the Node tests, including routes that invoke Python.
+- Run `npm run build` and `python -m pytest services -q`. To include the live API regression, run `STUDIO_TEST_API=1 python -m pytest services -q` with a disposable server on port 3000.
+- Run `node --test tests/browser/editor.cjs tests/browser/recovery.cjs` with Playwright available to Node and Chrome installed. The interaction suite uses the running server. The recovery suite starts its own isolated server from the production build. Set `STUDIO_BROWSER_EXECUTABLE` to an absolute path to a compatible installed Chromium if using the system browser.
+- For a manual print check, import a transparent square, set its dimensions to 50 × 50 mm, select 300 PPI and download the PNG. Verify 591 × 591 pixels and inspect transparent corners with a rounded or circular silhouette. Export its SVG and verify the millimetre dimensions and separate closed cut path.
+- For a project recovery check, flip an uploaded sticker, save and reopen it, then move the saved project to Trash and restore it. Check that the saved orientation and asset remain available.
+- For an extraction check, use a sheet with several designs joined by thin connections. Select **Split narrow connections**, inspect the boundaries, correct one selection, and render the saved sheet.
+- For a design regression check, create Text only artwork with an outline. Add it to the editor, save, reopen and edit it again. Check that the text stays editable and the original saved PNG remains available.
+
+For persistent hosting, follow the [deployment instructions](DEPLOYMENT.md) and [Railway guide](RAILWAY.md). Restrict access to trusted users while project storage is shared.

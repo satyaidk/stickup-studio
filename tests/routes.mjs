@@ -18,9 +18,26 @@ test('local route integration with SQLite and Python',async()=>{
  writeFileSync(temp+'/package.json','{"type":"commonjs"}')
  process.env.STUDIO_DATA=temp+"/data"
  const {GET,POST}=await import(pathToFileURL(temp+'/api/action/route.js'))
+ const chunk=new Uint8Array(1024*1024)
+ let emitted=0,cancelled=false
+ const oversized=new ReadableStream({
+   pull(controller){
+     emitted++
+     if(emitted<20)controller.enqueue(chunk)
+     else controller.close()
+   },
+   cancel(){cancelled=true}
+ })
+ const rejected=await POST(new Request('http://localhost/api/projects',{
+   method:'POST',body:oversized,duplex:'half'
+ }))
+ assert.equal(rejected.status,400)
+ assert.match((await rejected.json()).error,/over 2 MB/)
+ assert.equal(cancelled,true)
+ assert.ok(emitted<20)
  async function api(path,body){
  const data=Buffer.isBuffer(body)?body:Buffer.from(JSON.stringify(body||{}))
- const res=await (body?POST:GET)(new Request('http://localhost/api/'+path,body?{method:'POST',headers:{'Content-Length':String(data.length)},body:data}:{}))
+ const res=await (body?POST:GET)(new Request('http://localhost/api/'+path,body?{method:'POST',body:data}:{}))
  if(!res.ok)throw Error(await res.text())
  if(res.headers.get('Content-Type').includes('svg'))return res.text()
  return res.headers.get('Content-Type').includes('png')?Buffer.from(await res.arrayBuffer()):res.json()
@@ -97,6 +114,23 @@ test('local route integration with SQLite and Python',async()=>{
  const book={...doc,sheet:true,pageIndex:1,otherPages:[{items:[i],gap:4}]}
  await api('projects',book)
  assert.deepEqual(await api('projects?id='+doc.id),book)
+ const [entry]=await api('projects')
+ const trashPath='trash-project?id='+doc.id
+ const restorePath='restore-project?id='+doc.id
+ await assert.rejects(api(trashPath+'&base=0',{}),/updated/)
+ assert.equal((await api('projects')).length,1)
+ await api(trashPath+'&base='+entry.revision,{})
+ assert.deepEqual(await api('projects'),[])
+ const [removed]=await api('projects?trash=1')
+ assert.equal(removed.id,doc.id)
+ await assert.rejects(api('projects?id='+doc.id),/Trash/)
+ await assert.rejects(api('projects',doc),/Trash/)
+ await assert.rejects(api(restorePath+'&base='+entry.revision,{}),/updated/)
+ await api(restorePath+'&base='+removed.revision,{})
+ assert.deepEqual(await api('projects?trash=1'),[])
+ assert.deepEqual(await api('projects?id='+doc.id),book)
+ await assert.rejects(api('projects?base='+entry.revision,doc),/newer save/)
+
  doc.items=[i]
  for(const [mode,w,h] of [['single',591,591],['sheet',2480,3508],['preview',850,850]]){
  const out=await api('render',{...doc,mode})

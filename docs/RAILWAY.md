@@ -5,7 +5,7 @@ Deploy the repository directly from GitHub as **one Docker service with one pers
 ## Select the code
 
 1. In Railway, create a project and choose **Deploy from GitHub repo**. Grant the Railway GitHub app access to `satyaidk/stickup-studio`.
-2. Select the `stage` branch, which includes [PR #11](https://github.com/satyaidk/stickup-studio/pull/11) as of commit `d59cd95`. Check the selected commit includes the root Dockerfile. GitHub's default branch is `prod`.
+2. Select `prod` for production. Check the selected commit includes the root Dockerfile. Use a separate service and separate volume for staging so test writes stay out of the production library.
 3. Use the repository root. Check the build logs show Dockerfile detection. Leave build and start overrides empty. The image installs Node 24, Python 3.11, Pillow, NumPy, headless OpenCV and DejaVu fonts. The Docker command binds Next.js to all interfaces and reads Railway's PORT. The local npm start script binds to loopback.
 
 ## Attach storage before uploading

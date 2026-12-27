@@ -58,6 +58,10 @@ export function SelectPanel() {
         </button>
       ))}
     </div>
+    <div className="pair">
+      <button aria-pressed={!!selectedItem.flipX} onClick={()=>edit({flipX:!selectedItem.flipX})}>Flip horizontally</button>
+      <button aria-pressed={!!selectedItem.flipY} onClick={()=>edit({flipY:!selectedItem.flipY})}>Flip vertically</button>
+    </div>
     <button className="wide" onClick={() => choose('Mask')}>
       <Blend />Edit background</button>
     <button className="wide" onClick={() => choose('Outline')}>

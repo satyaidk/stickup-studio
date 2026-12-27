@@ -15,6 +15,8 @@ const initial: Project = {
   items: []
 };
 
+export type SavedEntry = {id:string; name:string; revision:number};
+export type TrashEntry = SavedEntry & {removed:number};
 export type DraftEntry = {id:string; name:string; seq:number; updated:number; pages:number};
 export type VersionEntry = {id:number; name:string; archived:number; pages:number};
 type Snapshot = {doc: Project; ids: string[]}
@@ -40,10 +42,8 @@ function useStudioController() {
     [busy, setBusy] = useState(''),
     [errorMessage, setError] = useState('');
   const [modal, open] = useState(''),
-    [list, setProjects] = useState<{
-      id: string;
-      name: string;
-    }[]>([]),
+    [list, setProjects] = useState<SavedEntry[]>([]),
+    [trash, setTrash] = useState<TrashEntry[]>([]),
     [saved, setSaved] = useState<Project>();
   const revision = useRef(0);
   const [drafts,setDrafts] = useState<DraftEntry[]>([]);
@@ -490,16 +490,37 @@ function useStudioController() {
   function copyName(name:string) {
     return name.slice(0,73).replace(/[\uD800-\uDBFF]$/, '').trimEnd()+' (copy)';
   }
+  async function refreshProjects() {
+    const [projects,removed]=await Promise.all([
+      request('projects').then(r=>r.json()),
+      request('projects?trash=1').then(r=>r.json())
+    ]);
+    setProjects(projects);
+    setTrash(removed);
+  }
   function library() {
     run('Opening', async () => {
-      const [projects,recovery]=await Promise.all([
-        request('projects').then(r=>r.json()),
-        request('drafts').then(r=>r.json())
+      const [recovery]=await Promise.all([
+        request('drafts').then(r=>r.json()),
+        refreshProjects()
       ]);
-      setProjects(projects);
       setDrafts(recovery.filter((entry:DraftEntry)=>entry.id!==draft.activeKey()));
       setLibraryError(false);
       open('Open project');
+    });
+  }
+  function trashProject(entry:SavedEntry) {
+    if(!window.confirm('Move “'+entry.name+'” to Trash? You can restore it from this library.'))return;
+    run('Moving project to Trash',async()=>{
+      await request('trash-project?id='+entry.id+'&base='+entry.revision,{});
+      if(saved?.id===entry.id)setSaved(undefined);
+      await refreshProjects();
+    });
+  }
+  function restoreProject(entry:TrashEntry) {
+    run('Restoring project',async()=>{
+      await request('restore-project?id='+entry.id+'&base='+entry.revision,{});
+      await refreshProjects();
     });
   }
   function discardDraft(entry:DraftEntry) {
@@ -707,7 +728,7 @@ function useStudioController() {
     loadProject,
     newProject,
     newSheet,
-    library, drafts, discardDraft, libraryError, saveCopy,
+    library, drafts, discardDraft, libraryError, saveCopy, trash, trashProject, restoreProject,
     draftFailed:draft.failed, retryDraft:()=>draft.flush(),
     save,
     rename,

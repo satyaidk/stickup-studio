@@ -15,9 +15,10 @@ export function Inspector({close}:{close:()=>void}) {
     selectedItem
   } = useEditor();
   return <aside id="properties" tabIndex={-1} aria-label="Sticker properties">
-    <h2>
-      <SlidersHorizontal />{panel === 'Select' ? 'Properties' : panel}
-      <button className="close-panel" title="Close properties" onClick={close}><X /></button></h2>
+    <div className="inspector-heading">
+      <h2><SlidersHorizontal aria-hidden="true"/>{panel==='Select'?'Sticker properties':panel==='Mask'?'Background':panel==='Outline'?'Border & cutline':panel==='Arrange'?'Sheet layout':panel}</h2>
+      <button className="close-panel" title="Close properties" aria-label="Close properties" onClick={close}><X /></button>
+    </div>
     {sheet && selectedIds.length<=1 && <button className="sheet-options" onClick={()=>open('Sheet pages')}>Manage sheet pages</button>}
     {!selectedItem && items.length ? <div className="placeholder">
       <strong>{items.length} {items.length===1?'sticker':'stickers'} on this page</strong>
@@ -34,6 +35,6 @@ export function Inspector({close}:{close:()=>void}) {
     {panel==='Layers' && items.length>0 && <LayersPanel/>}
     {panel==='Arrange' && (sheet || items.length>0) && <ArrangePanel />}
     {sheet && !selectedItem && panel!=='Arrange' && <SheetBackground />}
-    <PrintSettings />
+    {panel==='Select' && <PrintSettings />}
   </aside>;
 }

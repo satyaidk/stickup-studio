@@ -210,3 +210,11 @@ The codex/private-workspaces branch contains the private workspace commit e848f6
 Verified with the existing virtual environment and Chromium active. bash scripts/release-check.sh passed npm run check, npm run build, 41 Python tests with the live API flag, ten editor scenarios and nine recovery scenarios. npm run check also passed the updated readiness assertions for 19 total Node tests. A non-root Docker build and disposable volume replacement confirmed readiness, private sign-in, owner export and cross-account isolation. The Cloud build mounted its CA as a BuildKit secret. The digital print proof dimensions and spot separation were checked independently.
 
 For staging, deploy stage with STUDIO_REQUIRE_AUTH=1, STUDIO_ACCOUNTS and the usual writable STUDIO_DATA volume. No Railway credentials or staging deployment were available in the current workspace. Verify staging over HTTPS and perform physical printer and cutter checks before promoting. Use the device's documented registration workflow if generic marks do not apply.
+
+## 2026-12-27 Desktop and mobile workspace redesign
+
+The local codex/responsive-studio-ui branch starts from stage at 4847258. Welcome, Header, ToolRail, Workspace, Inspector and ExportPanel carry the workflow changes. studio-shell.css styles the responsive shell while retaining the existing editor dialogs and production logic. The [UI audit](UI_AUDIT.md) describes the behavior and coverage. No dependencies or environment settings changed.
+
+With the existing Python environment and Chromium available, bash scripts/release-check.sh passed TypeScript, lint, 19 Node tests, the production build, 41 Python tests with the live API check, ten editor scenarios and ten recovery and touch scenarios. The touch test verifies that a small portrait screen keeps key actions reachable and that landscape still supports the properties panel. Desktop and mobile screenshots were captured locally. No deployment was changed.
+
+Next UI checks are native Safari and Android touch behavior, virtual keyboards and screen-reader navigation. Railway staging and physical printer and cutter verification remain separate release tasks.

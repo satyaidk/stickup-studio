@@ -9,7 +9,7 @@ import { Feedback } from './Feedback';
 
 export function Studio() {
   const {
-    modal, panel, file, inspectorOpen:expanded, setInspectorOpen:expand,
+    modal, panel, file, selectedItem, sheet, inspectorOpen:expanded, setInspectorOpen:expand,
     busy,
     upload
   } = useEditor();
@@ -46,7 +46,7 @@ export function Studio() {
     return () => {
       document.removeEventListener('keydown', cycle);
       if (background) background.inert = false;
-      if (previous instanceof HTMLElement && previous.isConnected && previous !== document.body) {
+      if (previous instanceof HTMLElement && previous.isConnected && previous.getClientRects().length && previous !== document.body) {
         previous.focus({preventScroll:true});
       } else {
         background?.querySelector<HTMLElement>('.object.selected')?.focus({preventScroll:true});
@@ -57,7 +57,7 @@ export function Studio() {
     expand(false);
     trigger.current?.focus({preventScroll:true});
   }
-  return <main className={expanded ? 'panel-open' : ''} data-drag={dragging}
+  return <main className={expanded ? 'panel-open' : ''} data-drag={dragging} data-start={!selectedItem&&!sheet}
     onKeyDown={e => {if(e.key==='Escape' && expanded && !modal) closePanel()}}
     onDragEnter={e => {if(!modal && !busy && e.dataTransfer.types.includes('Files')) drag(true)}}
     onDragLeave={e => {if(!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) drag(false)}}
@@ -75,7 +75,8 @@ export function Studio() {
     <Header />
     <ToolRail expanded={expanded} toggle={(name,button)=>{
       trigger.current = button;
-      expand(name !== panel || !expanded);
+      const compact=matchMedia('(max-width:850px), (max-height:560px)').matches;
+      expand(!compact || name !== panel || !expanded);
     }} />
     <Workspace />
     <Inspector close={closePanel} />
